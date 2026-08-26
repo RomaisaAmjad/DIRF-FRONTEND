@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { useAppStore } from "../store/useAppStore";
 import Button from "../components/Button";
 
@@ -138,7 +139,9 @@ export default function Home() {
 
           <p className="mt-6 text-center text-sm text-secondary">
             Already have an account?{" "}
-            <a href="#" className="text-primary">Sign In</a>
+            <Link href="/login" className="text-primary hover:underline font-medium">
+              Sign In
+            </Link>
           </p>
         </div>
       </div>
