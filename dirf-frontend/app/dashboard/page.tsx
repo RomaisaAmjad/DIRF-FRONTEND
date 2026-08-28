@@ -13,12 +13,12 @@ export default function DashboardPage() {
     <div className="bg-[#F8F9FC] text-[#1E293B] font-sans antialiased flex h-screen overflow-hidden">
       {/* ===== SIDEBAR ===== */}
       <aside className="fixed h-full w-[260px] left-0 top-0 border-r border-[#E2E8F0] shadow-sm bg-white flex flex-col py-4 px-3 overflow-y-auto z-50">
-        {/* Logo */}
+        {/* Logo - UPDATED TO h-12 */}
         <div className="px-4 mb-6 flex items-center justify-center">
           <img
             src={logoUrl}
             alt="DIRF Gateway Logo"
-            className="w-full h-auto object-contain"
+            className="h-12 w-auto object-contain"
           />
         </div>
 

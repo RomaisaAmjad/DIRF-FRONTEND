@@ -23,7 +23,7 @@ export default function ConsentPage() {
       {/* Header */}
       <header className="bg-white sticky top-0 w-full z-40 border-b border-[#E2E8F0] flex items-center justify-between px-6 h-16">
         <div className="flex items-center gap-4">
-          <img src={logoUrl} alt="DIRF Gateway Logo" className="h-8 w-auto" />
+          <img src={logoUrl} alt="DIRF Gateway Logo" className="h-12 w-auto" />
         </div>
         <button
           onClick={() => router.push("/dashboard")}
@@ -145,7 +145,7 @@ export default function ConsentPage() {
             </div>
           </div>
 
-          {/* ===== STEP 1 ===== */}
+          {/* ===== STEP 1: IDENTITY ENROLLMENT ===== */}
           {step === 1 && (
             <div className="flex flex-col gap-6">
               <div className="text-center">
@@ -212,7 +212,7 @@ export default function ConsentPage() {
             </div>
           )}
 
-          {/* ===== STEP 2 ===== */}
+          {/* ===== STEP 2: CONSENT & PERMISSIONS ===== */}
           {step === 2 && (
             <div className="flex flex-col gap-6">
               <div className="text-center">
@@ -266,7 +266,7 @@ export default function ConsentPage() {
             </div>
           )}
 
-          {/* ===== STEP 3 ===== */}
+          {/* ===== STEP 3: REVIEW CONSENT ===== */}
           {step === 3 && (
             <div className="flex flex-col gap-6">
               <div className="text-center">
@@ -306,7 +306,7 @@ export default function ConsentPage() {
             </div>
           )}
 
-          {/* ===== STEP 4 ===== */}
+          {/* ===== STEP 4: PERMISSION GRANTED ===== */}
           {step === 4 && (
             <div className="flex flex-col items-center justify-center py-12 text-center gap-6">
               <div className="w-24 h-24 bg-[#10B981]/10 rounded-full flex items-center justify-center text-[#10B981] text-5xl">
