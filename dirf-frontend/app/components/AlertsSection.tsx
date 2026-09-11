@@ -1,47 +1,71 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 
 export type AlertItem = {
   id: string;
   decision: "DENY" | "BORDERLINE";
   severity: "CRITICAL" | "HIGH";
-  title: string;
   message: string;
-  timestamp: string;
   isRead: boolean;
+  createdAt: string;
 };
 
-// Mock data representing Module 4's decision rules
-const INITIAL_MOCK_ALERTS: AlertItem[] = [
-  {
-    id: "alert-001",
-    decision: "DENY",
-    severity: "CRITICAL",
-    title: "Unauthorized Voice Clone Detected",
-    message: "An unauthorized clone synthesis attempt was detected and blocked by the Clone Detection Engine.",
-    timestamp: "12 mins ago",
-    isRead: false,
-  },
-  {
-    id: "alert-002",
-    decision: "BORDERLINE",
-    severity: "HIGH",
-    title: "Borderline Similarity Score Flagged",
-    message: "Voice fingerprint comparison confidence was 0.58 (near threshold). Manual audit recommended.",
-    timestamp: "1 hour ago",
-    isRead: false,
-  },
-];
+// TEMPORARY: hardcoded until real login/auth wiring is in place.
+// This is the same test user ID created during Module 4 backend testing.
+const TEMP_USER_ID = "b304b4a9-1953-4991-9b1b-8fae8fdc382f";
+
+const API_BASE = "http://localhost:5000/api";
 
 export default function AlertsSection() {
-  const [alerts, setAlerts] = useState<AlertItem[]>(INITIAL_MOCK_ALERTS);
+  const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const markAsRead = (id: string) => {
-    setAlerts((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, isRead: true } : a))
-    );
+  const fetchAlerts = async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const res = await fetch(`${API_BASE}/alerts?userId=${TEMP_USER_ID}`);
+      const json = await res.json();
+
+      if (!json.success) {
+        throw new Error(json.error || "Failed to load alerts");
+      }
+
+      // Backend returns snake_case fields (user_id, is_read, created_at)
+      const mapped: AlertItem[] = json.data.map((a: any) => ({
+        id: a.id,
+        decision: a.decision,
+        severity: a.severity,
+        message: a.message,
+        isRead: a.is_read,
+        createdAt: a.created_at || a.createdAt,
+      }));
+
+      setAlerts(mapped);
+    } catch (err: any) {
+      setError(err.message || "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchAlerts();
+  }, []);
+
+  const markAsRead = async (id: string) => {
+    try {
+      await fetch(`${API_BASE}/alerts/${id}/read`, { method: "PATCH" });
+      setAlerts((prev) =>
+        prev.map((a) => (a.id === id ? { ...a, isRead: true } : a))
+      );
+    } catch (err) {
+      console.error("Failed to mark alert as read:", err);
+    }
   };
 
   const filteredAlerts = filter === "unread" ? alerts.filter((a) => !a.isRead) : alerts;
@@ -49,7 +73,6 @@ export default function AlertsSection() {
 
   return (
     <section className="bg-white rounded-xl border border-[#E2E8F0] p-5 shadow-sm flex flex-col gap-4">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <h3 className="text-lg font-bold text-[#1E293B]">Security Alerts</h3>
@@ -60,14 +83,11 @@ export default function AlertsSection() {
           )}
         </div>
 
-        {/* Filter Toggle */}
         <div className="flex gap-2 text-xs font-medium">
           <button
             onClick={() => setFilter("all")}
             className={`px-2.5 py-1 rounded-md transition-colors ${
-              filter === "all"
-                ? "bg-[#4648d4] text-white"
-                : "text-[#5c5f61] hover:bg-[#f2f3ff]"
+              filter === "all" ? "bg-[#4648d4] text-white" : "text-[#5c5f61] hover:bg-[#f2f3ff]"
             }`}
           >
             All
@@ -75,9 +95,7 @@ export default function AlertsSection() {
           <button
             onClick={() => setFilter("unread")}
             className={`px-2.5 py-1 rounded-md transition-colors ${
-              filter === "unread"
-                ? "bg-[#4648d4] text-white"
-                : "text-[#5c5f61] hover:bg-[#f2f3ff]"
+              filter === "unread" ? "bg-[#4648d4] text-white" : "text-[#5c5f61] hover:bg-[#f2f3ff]"
             }`}
           >
             Unread ({unreadCount})
@@ -85,9 +103,12 @@ export default function AlertsSection() {
         </div>
       </div>
 
-      {/* Alert List */}
       <div className="flex flex-col gap-3">
-        {filteredAlerts.length === 0 ? (
+        {loading ? (
+          <p className="text-sm text-[#5c5f61] py-4 text-center">Loading alerts...</p>
+        ) : error ? (
+          <p className="text-sm text-[#EF4444] py-4 text-center">Error: {error}</p>
+        ) : filteredAlerts.length === 0 ? (
           <p className="text-sm text-[#5c5f61] py-4 text-center">No alerts to display.</p>
         ) : (
           filteredAlerts.map((alert) => {
@@ -115,27 +136,24 @@ export default function AlertsSection() {
                       <div className="flex items-center gap-2 mb-1">
                         <span
                           className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
-                            isCritical
-                              ? "bg-[#EF4444] text-white"
-                              : "bg-[#F59E0B] text-white"
+                            isCritical ? "bg-[#EF4444] text-white" : "bg-[#F59E0B] text-white"
                           }`}
                         >
                           {alert.severity}
                         </span>
                         <h4 className="text-sm font-semibold text-[#1E293B]">
-                          {alert.title}
+                          {alert.decision === "DENY" ? "Unauthorized Voice Clone Detected" : "Borderline Similarity Flagged"}
                         </h4>
                       </div>
                       <p className="text-xs text-[#5c5f61] leading-relaxed mb-2">
-                        {alert.message}
+                        {alert.message || "No additional details provided."}
                       </p>
                       <span className="text-[11px] text-[#94A3B8] block">
-                        {alert.timestamp}
+                        {new Date(alert.createdAt).toLocaleString()}
                       </span>
                     </div>
                   </div>
 
-                  {/* Mark as read button */}
                   {!alert.isRead ? (
                     <button
                       onClick={() => markAsRead(alert.id)}
