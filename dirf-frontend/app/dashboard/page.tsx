@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import AlertsSection from "../components/AlertsSection";
 
 export default function DashboardPage() {
   const router = useRouter();
@@ -217,59 +218,8 @@ export default function DashboardPage() {
             {/* Alerts + Audit */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               {/* Alerts */}
-              <section className="lg:col-span-1 flex flex-col gap-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xl font-semibold text-[#1E293B]">Alerts</h3>
-                  <button className="text-sm font-medium text-[#4648d4] hover:text-[#6063ee] transition-colors">
-                    View All
-                  </button>
-                </div>
-
-                {/* Alert 1 */}
-                <div className="bg-white rounded-lg border-l-4 border-l-[#b55d00] border-y border-r border-[#E2E8F0] p-4 shadow-sm">
-                  <div className="flex items-start gap-3">
-                    <span className="material-symbols-outlined text-[#b55d00] mt-1">
-                      timer
-                    </span>
-                    <div>
-                      <h4 className="text-sm font-medium text-[#1E293B] mb-1">
-                        Consent Expiring
-                      </h4>
-                      <p className="text-sm text-[#5c5f61]">
-                        Your permission for 'Data Analytics Engine' is about to
-                        expire in 3 days.
-                      </p>
-                      <button className="mt-2 text-xs font-medium text-[#1E293B] bg-[#f2f3ff] px-2 py-1 rounded hover:bg-[#dae2fd] transition-colors">
-                        Review Consent
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Alert 2 */}
-                <div className="bg-white rounded-lg border-l-4 border-l-[#EF4444] border-y border-r border-[#E2E8F0] p-4 shadow-sm">
-                  <div className="flex items-start gap-3">
-                    <span className="material-symbols-outlined text-[#EF4444] mt-1">
-                      policy
-                    </span>
-                    <div>
-                      <h4 className="text-sm font-medium text-[#1E293B] mb-1">
-                        Unusual Activity
-                      </h4>
-                      <p className="text-sm text-[#5c5f61]">
-                        An unusual identity access event was detected from a new
-                        IP address.
-                      </p>
-                      <button className="mt-2 text-xs font-medium text-[#1E293B] bg-[#f2f3ff] px-2 py-1 rounded hover:bg-[#dae2fd] transition-colors">
-                        Investigate
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                <button className="w-full bg-white border border-[#E2E8F0] text-[#1E293B] py-2 rounded-md text-sm font-medium hover:bg-[#f2f3ff] transition-colors shadow-sm mt-auto">
-                  View Alerts Dashboard
-                </button>
+              <section className="lg:col-span-1">
+                <AlertsSection />
               </section>
 
               {/* Audit Table */}

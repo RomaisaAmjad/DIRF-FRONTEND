@@ -51,97 +51,42 @@ export default function ConsentPage() {
                 />
               </div>
 
-              {/* Step 1 */}
-              <div className="relative z-10 flex flex-col items-center">
-                <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold transition-all ${
-                    step >= 1
-                      ? "bg-[#4648d4] text-white ring-4 ring-[#4648d4]/20"
-                      : "bg-[#E2E8F0] text-[#5c5f61]"
-                  }`}
-                >
-                  {step > 1 ? (
-                    <span className="material-symbols-outlined text-[16px]">check</span>
-                  ) : (
-                    1
-                  )}
-                </div>
-                <span
-                  className={`text-[11px] font-medium mt-1.5 ${
-                    step >= 1 ? "text-[#4648d4]" : "text-[#5c5f61]"
-                  }`}
-                >
-                  01 Identity
-                </span>
-              </div>
-
-              {/* Step 2 */}
-              <div className="relative z-10 flex flex-col items-center">
-                <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold transition-all ${
-                    step >= 2
-                      ? "bg-[#4648d4] text-white ring-4 ring-[#4648d4]/20"
-                      : "bg-[#E2E8F0] text-[#5c5f61]"
-                  }`}
-                >
-                  {step > 2 ? (
-                    <span className="material-symbols-outlined text-[16px]">check</span>
-                  ) : (
-                    2
-                  )}
-                </div>
-                <span
-                  className={`text-[11px] font-medium mt-1.5 ${
-                    step >= 2 ? "text-[#4648d4]" : "text-[#5c5f61]"
-                  }`}
-                >
-                  02 Consent
-                </span>
-              </div>
-
-              {/* Step 3 */}
-              <div className="relative z-10 flex flex-col items-center">
-                <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold transition-all ${
-                    step >= 3
-                      ? "bg-[#4648d4] text-white ring-4 ring-[#4648d4]/20"
-                      : "bg-[#E2E8F0] text-[#5c5f61]"
-                  }`}
-                >
-                  {step > 3 ? (
-                    <span className="material-symbols-outlined text-[16px]">check</span>
-                  ) : (
-                    3
-                  )}
-                </div>
-                <span
-                  className={`text-[11px] font-medium mt-1.5 ${
-                    step >= 3 ? "text-[#4648d4]" : "text-[#5c5f61]"
-                  }`}
-                >
-                  03 Review
-                </span>
-              </div>
-
-              {/* Step 4 */}
-              <div className="relative z-10 flex flex-col items-center">
-                <div
-                  className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold transition-all ${
-                    step >= 4
-                      ? "bg-[#4648d4] text-white ring-4 ring-[#4648d4]/20"
-                      : "bg-[#E2E8F0] text-[#5c5f61]"
-                  }`}
-                >
-                  4
-                </div>
-                <span
-                  className={`text-[11px] font-medium mt-1.5 ${
-                    step >= 4 ? "text-[#4648d4]" : "text-[#5c5f61]"
-                  }`}
-                >
-                  04 Complete
-                </span>
-              </div>
+              {[
+                { n: 1, label: "01 Identity" },
+                { n: 2, label: "02 Consent" },
+                { n: 3, label: "03 Review" },
+                { n: 4, label: "04 Complete" },
+              ].map(({ n, label }) => {
+                const isCompleted = step > n;
+                const isCurrent = step === n;
+                const isUpcoming = step < n;
+                return (
+                  <div key={n} className="relative z-10 flex flex-col items-center">
+                    <div
+                      className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-semibold transition-all ${
+                        isCompleted
+                          ? "bg-[#4648d4] text-white"
+                          : isCurrent
+                          ? "bg-white text-[#4648d4] border-2 border-[#4648d4] ring-4 ring-[#4648d4]/20"
+                          : "bg-[#E2E8F0] text-[#5c5f61]"
+                      }`}
+                    >
+                      {isCompleted ? (
+                        <span className="material-symbols-outlined text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }}>check</span>
+                      ) : (
+                        n
+                      )}
+                    </div>
+                    <span
+                      className={`text-[11px] font-medium mt-1.5 ${
+                        isUpcoming ? "text-[#5c5f61]" : "text-[#4648d4]"
+                      }`}
+                    >
+                      {label}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -191,13 +136,27 @@ export default function ConsentPage() {
 
               <div className="bg-[#f2f3ff] p-4 rounded-lg border border-[#E2E8F0]">
                 <div className="flex items-center gap-2">
-                  <span className="text-[#4648d4]">🎤</span>
+                  <span className="flex items-center justify-center w-8 h-8 rounded-full bg-[#4648d4] text-white shrink-0">
+                    <span className="material-symbols-outlined text-[18px]" style={{ fontVariationSettings: "'FILL' 1" }}>mic</span>
+                  </span>
                   <h2 className="text-lg font-semibold text-[#1E293B]">Voice Enrollment</h2>
                 </div>
-                <p className="text-sm text-[#64748B]">Provide a voice sample for identity verification.</p>
+                <p className="text-sm text-[#64748B]">
+                  Provide a voice sample for identity verification. This enhances your secure profile.
+                </p>
                 <div className="flex gap-3 mt-2">
-                  <button className="bg-white border border-[#E2E8F0] text-sm px-4 py-2 rounded-lg hover:bg-[#dae2fd]">Record Voice</button>
-                  <button className="bg-white border border-[#E2E8F0] text-sm px-4 py-2 rounded-lg hover:bg-[#dae2fd]">Upload Voice Sample</button>
+                  <button className="flex items-center gap-2 bg-white border border-[#E2E8F0] text-sm px-4 py-2 rounded-lg hover:bg-[#dae2fd]">
+                    <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#eaebfd] text-[#4648d4] shrink-0">
+                      <span className="material-symbols-outlined text-[14px]" style={{ fontVariationSettings: "'FILL' 1" }}>record_voice_over</span>
+                    </span>
+                    Record Voice
+                  </button>
+                  <button className="flex items-center gap-2 bg-white border border-[#E2E8F0] text-sm px-4 py-2 rounded-lg hover:bg-[#dae2fd]">
+                    <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#eaebfd] text-[#4648d4] shrink-0">
+                      <span className="material-symbols-outlined text-[14px]" style={{ fontVariationSettings: "'FILL' 1" }}>upload_file</span>
+                    </span>
+                    Upload Voice Sample
+                  </button>
                 </div>
               </div>
 
@@ -222,36 +181,60 @@ export default function ConsentPage() {
 
               <div className="flex flex-col gap-3">
                 <div className="flex items-center justify-between p-4 border border-[#E2E8F0] rounded-lg">
-                  <div>
-                    <h3 className="font-semibold">Voice Verification</h3>
-                    <p className="text-sm text-[#64748B]">Allow voice identity for verification.</p>
+                  <div className="flex items-start gap-3">
+                    <span className="flex items-center justify-center w-9 h-9 rounded-full bg-[#eaebfd] text-[#4648d4] shrink-0">
+                      <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>record_voice_over</span>
+                    </span>
+                    <div>
+                      <h3 className="font-semibold">Voice Verification</h3>
+                      <p className="text-sm text-[#64748B]">Allow DIRF Gateway to use your enrolled voice identity for verification.</p>
+                    </div>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" defaultChecked className="sr-only peer" />
-                    <div className="w-11 h-6 bg-[#E2E8F0] rounded-full peer peer-checked:bg-[#4648d4] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
-                  </label>
+                  <div className="flex items-center gap-2 shrink-0 pl-3">
+                    <span className="text-xs font-medium text-[#64748B]">Allow</span>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input type="checkbox" defaultChecked className="sr-only peer" />
+                      <div className="w-11 h-6 bg-[#E2E8F0] rounded-full peer peer-checked:bg-[#4648d4] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                    </label>
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between p-4 border border-[#E2E8F0] rounded-lg">
-                  <div>
-                    <h3 className="font-semibold">AI Training</h3>
-                    <p className="text-sm text-[#64748B]">Allow data for model improvement.</p>
+                  <div className="flex items-start gap-3">
+                    <span className="flex items-center justify-center w-9 h-9 rounded-full bg-[#eaebfd] text-[#4648d4] shrink-0">
+                      <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>smart_toy</span>
+                    </span>
+                    <div>
+                      <h3 className="font-semibold">AI Training</h3>
+                      <p className="text-sm text-[#64748B]">Allow approved AI systems to use your authorized data for training.</p>
+                    </div>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" defaultChecked className="sr-only peer" />
-                    <div className="w-11 h-6 bg-[#E2E8F0] rounded-full peer peer-checked:bg-[#4648d4] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
-                  </label>
+                  <div className="flex items-center gap-2 shrink-0 pl-3">
+                    <span className="text-xs font-medium text-[#64748B]">Allow</span>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input type="checkbox" defaultChecked className="sr-only peer" />
+                      <div className="w-11 h-6 bg-[#E2E8F0] rounded-full peer peer-checked:bg-[#4648d4] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                    </label>
+                  </div>
                 </div>
 
                 <div className="flex items-center justify-between p-4 border border-[#E2E8F0] rounded-lg">
-                  <div>
-                    <h3 className="font-semibold">Commercial Use</h3>
-                    <p className="text-sm text-[#64748B]">Allow commercial use of identity.</p>
+                  <div className="flex items-start gap-3">
+                    <span className="flex items-center justify-center w-9 h-9 rounded-full bg-[#eaebfd] text-[#4648d4] shrink-0">
+                      <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
+                    </span>
+                    <div>
+                      <h3 className="font-semibold">Commercial Use</h3>
+                      <p className="text-sm text-[#64748B]">Allow authorized commercial use of your digital identity.</p>
+                    </div>
                   </div>
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input type="checkbox" className="sr-only peer" />
-                    <div className="w-11 h-6 bg-[#E2E8F0] rounded-full peer peer-checked:bg-[#4648d4] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
-                  </label>
+                  <div className="flex items-center gap-2 shrink-0 pl-3">
+                    <span className="text-xs font-medium text-[#64748B]">Allow</span>
+                    <label className="relative inline-flex items-center cursor-pointer">
+                      <input type="checkbox" className="sr-only peer" />
+                      <div className="w-11 h-6 bg-[#E2E8F0] rounded-full peer peer-checked:bg-[#4648d4] after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:after:translate-x-full"></div>
+                    </label>
+                  </div>
                 </div>
               </div>
 
@@ -274,18 +257,51 @@ export default function ConsentPage() {
                 <p className="text-sm text-[#64748B] mt-1">Review your consent choices before confirming.</p>
               </div>
 
-              <div className="border border-[#E2E8F0] rounded-lg divide-y divide-[#E2E8F0]">
-                <div className="flex items-center justify-between p-4">
-                  <span>Voice Verification</span>
-                  <span className="text-[#10B981]">✅ Allowed</span>
-                </div>
-                <div className="flex items-center justify-between p-4">
-                  <span>AI Training</span>
-                  <span className="text-[#10B981]">✅ Allowed</span>
-                </div>
-                <div className="flex items-center justify-between p-4">
-                  <span>Commercial Use</span>
-                  <span className="text-[#EF4444]">❌ Not Allowed</span>
+              <div>
+                <p className="text-xs font-semibold text-[#64748B] uppercase tracking-wider mb-2">Permissions Summary</p>
+                <div className="border border-[#E2E8F0] rounded-lg divide-y divide-[#E2E8F0]">
+                  <div className="flex items-center justify-between p-4">
+                    <div className="flex items-center gap-3">
+                      <span className="flex items-center justify-center w-9 h-9 rounded-full bg-[#eaebfd] text-[#4648d4] shrink-0">
+                        <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>record_voice_over</span>
+                      </span>
+                      <div>
+                        <p className="font-semibold text-[#1E293B]">Voice Verification</p>
+                        <p className="text-sm text-[#64748B]">Biometric authentication via audio patterns.</p>
+                      </div>
+                    </div>
+                    <span className="flex items-center gap-1 text-xs font-medium text-[#10B981] bg-[#10B981]/10 px-3 py-1 rounded-full shrink-0">
+                      <span className="material-symbols-outlined text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span> Allowed
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between p-4">
+                    <div className="flex items-center gap-3">
+                      <span className="flex items-center justify-center w-9 h-9 rounded-full bg-[#eaebfd] text-[#4648d4] shrink-0">
+                        <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>smart_toy</span>
+                      </span>
+                      <div>
+                        <p className="font-semibold text-[#1E293B]">AI Training</p>
+                        <p className="text-sm text-[#64748B]">Usage of anonymized data for model improvement.</p>
+                      </div>
+                    </div>
+                    <span className="flex items-center gap-1 text-xs font-medium text-[#10B981] bg-[#10B981]/10 px-3 py-1 rounded-full shrink-0">
+                      <span className="material-symbols-outlined text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }}>check_circle</span> Allowed
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between p-4">
+                    <div className="flex items-center gap-3">
+                      <span className="flex items-center justify-center w-9 h-9 rounded-full bg-[#eaebfd] text-[#4648d4] shrink-0">
+                        <span className="material-symbols-outlined text-[20px]" style={{ fontVariationSettings: "'FILL' 1" }}>storefront</span>
+                      </span>
+                      <div>
+                        <p className="font-semibold text-[#1E293B]">Commercial Use</p>
+                        <p className="text-sm text-[#64748B]">Sharing data with third-party marketing partners.</p>
+                      </div>
+                    </div>
+                    <span className="flex items-center gap-1 text-xs font-medium text-[#EF4444] bg-[#EF4444]/10 px-3 py-1 rounded-full shrink-0">
+                      <span className="material-symbols-outlined text-[16px]" style={{ fontVariationSettings: "'FILL' 1" }}>cancel</span> Not Allowed
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -309,8 +325,12 @@ export default function ConsentPage() {
           {/* ===== STEP 4: PERMISSION GRANTED ===== */}
           {step === 4 && (
             <div className="flex flex-col items-center justify-center py-12 text-center gap-6">
-              <div className="w-24 h-24 bg-[#10B981]/10 rounded-full flex items-center justify-center text-[#10B981] text-5xl">
-                ✅
+              <div className="w-24 h-24 bg-[#10B981]/10 rounded-full flex items-center justify-center">
+                <div className="w-16 h-16 bg-[#10B981] rounded-full flex items-center justify-center">
+                  <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
+                    <path d="M5 13l4 4L19 7" stroke="white" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </div>
               </div>
               <h1 className="text-3xl font-bold text-[#1E293B]">Permission Granted</h1>
               <p className="text-base text-[#64748B] max-w-md">
