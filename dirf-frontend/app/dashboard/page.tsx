@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import AlertsSection from "../components/AlertsSection";
+import AppBSandboxModal from "../components/AppBSandboxModal";
 
 export default function DashboardPage() {
   const router = useRouter();
+  const [isSandboxOpen, setIsSandboxOpen] = useState(false);
 
   const logoUrl =
     "https://lh3.googleusercontent.com/aida-public/AB6AXuAVflrJ2ebcQ3qr7Y2_Fb9bQdVRERpkGRXxecZmwjH093oAPVWSMAqyUrNHgXc-kHRGNdYFRxMh8e43dU0KhLeqtA10cumRUPTSsApzl2CX0au2oDF8V38QWjvK4S_e0o1KbSAXT69j_p_0pVvbZYe98vruylAqDGK_zzdcu7_IWxIDDd_ps1Ug75MSnmisJ__ddSzJmmlnUulWimgHa7Wjd8xuWHN47L8731-UHzwuXFozU-Aesxpb9GrAY7vPrCWLIA";
@@ -23,11 +25,21 @@ export default function DashboardPage() {
           />
         </div>
 
-        {/* New Permission Button */}
-        <div className="px-4 mb-6">
-          <button className="w-full bg-[#4648d4] hover:bg-[#6063ee] text-white py-2 px-4 rounded-md text-sm font-medium transition-colors duration-200 shadow-sm flex items-center justify-center gap-2">
+        {/* Actions in Sidebar */}
+        <div className="px-4 mb-6 space-y-2">
+          <button
+            onClick={() => router.push("/consent")}
+            className="w-full bg-[#4648d4] hover:bg-[#6063ee] text-white py-2 px-4 rounded-md text-sm font-medium transition-colors duration-200 shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+          >
             <span className="material-symbols-outlined text-[18px]">add</span>
             New Permission
+          </button>
+          <button
+            onClick={() => setIsSandboxOpen(true)}
+            className="w-full bg-slate-900 hover:bg-slate-800 text-white py-2 px-4 rounded-md text-sm font-medium transition-colors duration-200 shadow-sm flex items-center justify-center gap-2 cursor-pointer border border-slate-700"
+          >
+            <span className="material-symbols-outlined text-[18px] text-amber-400">science</span>
+            App B Simulator
           </button>
         </div>
 
@@ -115,6 +127,13 @@ export default function DashboardPage() {
 
           {/* Right: Actions */}
           <div className="flex-1 flex items-center justify-end gap-3">
+            <button
+              onClick={() => setIsSandboxOpen(true)}
+              className="bg-slate-900 hover:bg-slate-800 text-white px-3 py-1.5 rounded-md text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all border border-slate-700 hover:border-indigo-400 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-[16px] text-amber-400">science</span>
+              App B Simulator
+            </button>
             <button className="text-[#5c5f61] hover:text-[#4648d4] p-1.5 rounded-full hover:bg-[#f2f3ff] transition-colors">
               <span className="material-symbols-outlined text-[22px]">
                 notifications
@@ -325,6 +344,10 @@ export default function DashboardPage() {
           </div>
         </main>
       </div>
+      <AppBSandboxModal
+        isOpen={isSandboxOpen}
+        onClose={() => setIsSandboxOpen(false)}
+      />
     </div>
   );
 }

@@ -6,23 +6,41 @@ export type PermissionsState = {
   commercialUse: boolean;
 };
 
+export type ConsentRecordInfo = {
+  id?: string;
+  subjectId?: string;
+  jwtToken?: string;
+  jwtJti?: string;
+  status?: string;
+  grantedAt?: string;
+  allowVoiceVerification?: boolean;
+  allowAiTraining?: boolean;
+  allowCommercialUse?: boolean;
+};
+
 type AppState = {
   isLoggedIn: boolean;
   userName: string;
   userEmail: string;
   idNumber: string;
+  subjectId: string;
+  consentRecord: ConsentRecordInfo | null;
   permissions: PermissionsState;
   login: (name: string, email?: string) => void;
   logout: () => void;
   setUserData: (data: { name?: string; email?: string; idNumber?: string }) => void;
   setPermissions: (permissions: Partial<PermissionsState>) => void;
+  setSubjectId: (subjectId: string) => void;
+  setConsentRecord: (record: ConsentRecordInfo | null) => void;
 };
 
 export const useAppStore = create<AppState>((set) => ({
   isLoggedIn: false,
-  userName: "",
-  userEmail: "",
+  userName: "Alex Morgan",
+  userEmail: "alex.morgan@company.com",
   idNumber: "",
+  subjectId: "",
+  consentRecord: null,
   permissions: {
     voiceVerification: true,
     aiTraining: false,
@@ -36,6 +54,8 @@ export const useAppStore = create<AppState>((set) => ({
       userName: "",
       userEmail: "",
       idNumber: "",
+      subjectId: "",
+      consentRecord: null,
       permissions: { voiceVerification: true, aiTraining: false, commercialUse: false },
     }),
   setUserData: (data) =>
@@ -48,4 +68,6 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) => ({
       permissions: { ...state.permissions, ...permissions },
     })),
+  setSubjectId: (subjectId) => set({ subjectId }),
+  setConsentRecord: (consentRecord) => set({ consentRecord }),
 }));
