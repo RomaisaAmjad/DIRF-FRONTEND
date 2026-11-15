@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 export default function OwnershipTagPage() {
   const router = useRouter();
@@ -13,20 +14,125 @@ export default function OwnershipTagPage() {
     traceId: "DIRF-92831",
     decision: "ALLOW",
     confidence: "High",
+
+
+
+type Provenance = {
+  ownerDisplayName?: string;
+  ownerOrg?: string;
+  sourceType?: string;
+  capturedAt?: string;
+  chain?: unknown[];
+  status?: string;
+};
+
+type CloneDetectionResponse = {
+  requestId: string;
+  subjectId: string | null;
+  match: boolean;
+  decision: "ALLOW" | "DENY" | "BORDERLINE";
+  similarity: number;
+  confidence: number;
+  thresholds?: {
+    match: number;
+    borderline: number;
   };
-  
+  model?: {
+    name: string;
+    version: string;
+  };
+  processedAt?: string;
+  provenance: Provenance | null;
+};
+
+export default function OwnershipTagPage() {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [result, setResult] = useState<CloneDetectionResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleVerify = async () => {
+    if (!selectedFile) {
+      setError("Please select an audio file first.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setResult(null);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+
+      const response = await fetch("/api/clone-detection", {
+        method: "POST",
+        body: formData,
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data?.error || "Verification failed.");
+      }
+
+      setResult(data);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to verify the audio file."
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const provenance = result?.provenance;
+
+  const ownershipStatus =
+    provenance && provenance.status !== "no_source_tags"
+      ? "Verified"
+      : "Not Available";
+
+  const owner = provenance?.ownerDisplayName || "Not Available";
+  const source = provenance?.sourceType || "Not Available";
+  const origin = provenance?.ownerOrg || "Not Available";
+
+  const similarity = result
+    ? `${(result.similarity * 100).toFixed(1)}%`
+    : "Not Available";
+
+  const confidence = result
+    ? `${(result.confidence * 100).toFixed(1)}%`
+    : "Not Available";
+
+  const decision = result?.decision || "Not Available";
+
+  const decisionClass =
+    decision === "ALLOW"
+      ? "text-[#10B981]"
+      : decision === "DENY"
+        ? "text-red-500"
+        : decision === "BORDERLINE"
+          ? "text-amber-500"
+          : "text-[#5c5f61]";
+
+  const statusClass =
+    ownershipStatus === "Verified"
+      ? "text-[#10B981]"
+      : "text-[#5c5f61]";
+
   return (
     <div className="bg-[#F8F9FC] text-[#1E293B] font-sans antialiased flex h-screen overflow-hidden">
       {/* ===== SIDEBAR ===== */}
       <aside className="fixed h-full w-[260px] left-0 top-0 border-r border-[#E2E8F0] shadow-sm bg-white flex flex-col py-4 px-3 overflow-y-auto z-50">
-        {/* Logo */}
         <div className="px-4 mb-6 flex items-center justify-center">
           <div className="text-xl font-bold text-[#4648d4]">
             DIRF Gateway
           </div>
         </div>
 
-        {/* New Permission Button */}
         <div className="px-4 mb-6">
           <button
             onClick={() => router.push("/consent")}
@@ -39,7 +145,6 @@ export default function OwnershipTagPage() {
           </button>
         </div>
 
-        {/* Navigation */}
         <nav className="flex-1 space-y-[2px]">
           {[
             { icon: "dashboard", label: "Dashboard", href: "/dashboard" },
@@ -47,6 +152,13 @@ export default function OwnershipTagPage() {
             { icon: "warning", label: "Security Alerts", href: "/alerts" },
             { icon: "gavel", label: "Provenance Tags", href: "/ownership-tag", active: true },
             { icon: "fact_check", label: "AI Training Gate", href: "/training-authorization" },
+            { icon: "fingerprint", label: "Source Ownership", href: "/ownership-tag", active: true },
+            { icon: "history", label: "Behavioral Memory", href: "/behavioral-memory" },
+            { icon: "school", label: "Training Authorization", href: "/training-authorization" },
+            { icon: "security", label: "Security Alerts", href: "/alerts" },
+            { icon: "gavel", label: "Framework Rights", href: "#" },
+            { icon: "hub", label: "Integrations", href: "#" },
+            { icon: "settings", label: "Settings", href: "#" },
           ].map((item) => (
             <Link
               key={item.label}
@@ -65,7 +177,6 @@ export default function OwnershipTagPage() {
           ))}
         </nav>
 
-        {/* Footer Links */}
         <div className="mt-auto pt-4 border-t border-[#E2E8F0] space-y-[2px]">
           {[
             { icon: "help", label: "Support" },
@@ -89,7 +200,6 @@ export default function OwnershipTagPage() {
       <div className="flex-1 flex flex-col ml-[260px] h-screen overflow-hidden">
         {/* ===== TOP BAR ===== */}
         <header className="sticky top-0 w-full z-40 border-b border-[#E2E8F0] bg-white flex items-center justify-between px-6 h-16 shadow-sm">
-          {/* Search */}
           <div className="flex-1 flex items-center">
             <div className="relative w-full max-w-sm">
               <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#5c5f61] text-[20px]">
@@ -104,7 +214,6 @@ export default function OwnershipTagPage() {
             </div>
           </div>
 
-          {/* Center Navigation */}
           <nav className="hidden md:flex flex-1 justify-center gap-8 h-full items-end">
             {["Overview", "Reports", "Audits"].map((item, index) => (
               <a
@@ -121,7 +230,6 @@ export default function OwnershipTagPage() {
             ))}
           </nav>
 
-          {/* Right Actions */}
           <div className="flex-1 flex items-center justify-end gap-3">
             <button className="text-[#5c5f61] hover:text-[#4648d4] p-1.5 rounded-full hover:bg-[#f2f3ff] transition-colors">
               <span className="material-symbols-outlined text-[22px]">
@@ -156,26 +264,103 @@ export default function OwnershipTagPage() {
               </p>
             </div>
 
+            {/* ===== AUDIO VERIFICATION ===== */}
+            <section className="bg-white rounded-lg border border-[#E2E8F0] p-6 shadow-sm">
+              <div className="flex items-center gap-3 mb-4">
+                <span className="material-symbols-outlined text-[#4648d4] text-[24px]">
+                  audio_file
+                </span>
+
+                <div>
+                  <h3 className="text-xl font-semibold text-[#1E293B]">
+                    Verify Audio Source
+                  </h3>
+
+                  <p className="text-sm text-[#5c5f61] mt-1">
+                    Upload an audio file to verify its registered source.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col md:flex-row gap-3 items-start md:items-center">
+                <input
+                  type="file"
+                  accept="audio/*"
+                  onChange={(event) => {
+                    setSelectedFile(event.target.files?.[0] || null);
+                    setError("");
+                    setResult(null);
+                  }}
+                  className="block w-full text-sm text-[#5c5f61] border border-[#E2E8F0] rounded-md p-2 bg-white"
+                />
+
+                <button
+                  onClick={handleVerify}
+                  disabled={loading}
+                  className="whitespace-nowrap bg-[#4648d4] hover:bg-[#6063ee] disabled:opacity-60 disabled:cursor-not-allowed text-white px-5 py-2.5 rounded-md text-sm font-medium transition-colors shadow-sm"
+                >
+                  {loading ? "Verifying..." : "Verify Audio"}
+                </button>
+              </div>
+
+              {selectedFile && (
+                <p className="text-xs text-[#5c5f61] mt-2">
+                  Selected: {selectedFile.name}
+                </p>
+              )}
+
+              {error && (
+                <div className="mt-4 p-3 rounded-md bg-red-50 border border-red-200 text-sm text-red-600">
+                  {error}
+                </div>
+              )}
+            </section>
+
             {/* ===== OWNERSHIP STATUS ===== */}
             <section className="bg-white rounded-lg border border-[#E2E8F0] p-6 shadow-sm">
               <div className="flex items-center justify-between mb-6">
                 <div className="flex items-center gap-3">
-                  <div className="w-3 h-3 rounded-full bg-[#10B981] shadow-[0_0_8px_rgba(16,185,129,0.4)]"></div>
+                  <div
+                    className={`w-3 h-3 rounded-full ${
+                      ownershipStatus === "Verified"
+                        ? "bg-[#10B981] shadow-[0_0_8px_rgba(16,185,129,0.4)]"
+                        : "bg-[#94A3B8]"
+                    }`}
+                  ></div>
 
                   <div>
                     <h3 className="text-xl font-semibold text-[#1E293B]">
-                      Source Ownership Verified
+                      {ownershipStatus === "Verified"
+                        ? "Source Ownership Verified"
+                        : "Source Ownership Not Available"}
                     </h3>
 
                     <p className="text-sm text-[#5c5f61] mt-1">
-                      The source ownership information has been verified.
+                      {result
+                        ? ownershipStatus === "Verified"
+                          ? "The source ownership information has been verified."
+                          : "No verified source ownership information was returned."
+                        : "Upload an audio file and run verification to view ownership information."}
                     </p>
                   </div>
                 </div>
 
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border border-[#10B981]/30 bg-[#10B981]/10 text-[#10B981]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#10B981]"></span>
-                  {ownershipData.ownershipStatus}
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border ${
+                    ownershipStatus === "Verified"
+                      ? "border-[#10B981]/30 bg-[#10B981]/10 text-[#10B981]"
+                      : "border-[#94A3B8]/30 bg-[#94A3B8]/10 text-[#64748B]"
+                  }`}
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      ownershipStatus === "Verified"
+                        ? "bg-[#10B981]"
+                        : "bg-[#94A3B8]"
+                    }`}
+                  ></span>
+
+                  {ownershipStatus}
                 </span>
               </div>
 
@@ -194,7 +379,7 @@ export default function OwnershipTagPage() {
                   </div>
 
                   <p className="text-lg font-semibold text-[#1E293B]">
-                    {ownershipData.owner}
+                    {owner}
                   </p>
                 </div>
 
@@ -211,7 +396,7 @@ export default function OwnershipTagPage() {
                   </div>
 
                   <p className="text-lg font-semibold text-[#1E293B]">
-                    {ownershipData.source}
+                    {source}
                   </p>
                 </div>
 
@@ -228,7 +413,7 @@ export default function OwnershipTagPage() {
                   </div>
 
                   <p className="text-lg font-semibold text-[#1E293B]">
-                    {ownershipData.origin}
+                    {origin}
                   </p>
                 </div>
               </div>
@@ -260,8 +445,8 @@ export default function OwnershipTagPage() {
                       Ownership Status
                     </span>
 
-                    <span className="text-sm font-medium text-[#10B981]">
-                      {ownershipData.ownershipStatus}
+                    <span className={`text-sm font-medium ${statusClass}`}>
+                      {ownershipStatus}
                     </span>
                   </div>
 
@@ -270,8 +455,18 @@ export default function OwnershipTagPage() {
                       Detection Decision
                     </span>
 
-                    <span className="text-sm font-medium text-[#10B981]">
-                      {ownershipData.decision}
+                    <span className={`text-sm font-medium ${decisionClass}`}>
+                      {decision}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between py-3 border-b border-[#E2E8F0]">
+                    <span className="text-sm text-[#5c5f61]">
+                      Similarity
+                    </span>
+
+                    <span className="text-sm font-medium text-[#1E293B]">
+                      {similarity}
                     </span>
                   </div>
 
@@ -281,7 +476,7 @@ export default function OwnershipTagPage() {
                     </span>
 
                     <span className="text-sm font-medium text-[#1E293B]">
-                      {ownershipData.confidence}
+                      {confidence}
                     </span>
                   </div>
                 </div>
@@ -308,27 +503,64 @@ export default function OwnershipTagPage() {
                   </p>
 
                   <p className="text-sm font-semibold text-[#4648d4] break-all">
-                    {ownershipData.traceId}
+                    {result?.requestId || "Not Available"}
                   </p>
                 </div>
+
+                {result?.subjectId && (
+                  <div className="mt-4 pt-4 border-t border-[#E2E8F0] flex flex-col gap-2">
+                    <p className="text-xs font-semibold text-[#1E293B]">
+                      Cross-Module Deep Links:
+                    </p>
+                    <Link
+                      href={`/behavioral-memory?subjectId=${result.subjectId}`}
+                      className="text-xs text-[#4648d4] hover:underline font-medium flex items-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">history</span>
+                      View Behavioral Memory (Drift) →
+                    </Link>
+                    <Link
+                      href={`/training-authorization?subjectId=${result.subjectId}`}
+                      className="text-xs text-[#4648d4] hover:underline font-medium flex items-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-[16px]">school</span>
+                      Check Training Authorization →
+                    </Link>
+                  </div>
+                )}
               </section>
             </div>
 
             {/* ===== VERIFICATION MESSAGE ===== */}
             <section className="bg-white rounded-lg border border-[#E2E8F0] p-6 shadow-sm">
               <div className="flex items-start gap-3">
-                <span className="material-symbols-outlined text-[#10B981] text-[24px]">
-                  check_circle
+                <span
+                  className={`material-symbols-outlined text-[24px] ${
+                    result && ownershipStatus === "Verified"
+                      ? "text-[#10B981]"
+                      : "text-[#64748B]"
+                  }`}
+                >
+                  {result && ownershipStatus === "Verified"
+                    ? "check_circle"
+                    : "info"}
                 </span>
 
                 <div>
                   <h3 className="text-lg font-semibold text-[#1E293B]">
-                    Source Successfully Verified
+                    {result
+                      ? ownershipStatus === "Verified"
+                        ? "Source Successfully Verified"
+                        : "Source Verification Incomplete"
+                      : "Source Verification"}
                   </h3>
 
                   <p className="text-sm text-[#5c5f61] mt-1 leading-6">
-                    The AI output is linked to a verified source and contains
-                    ownership information that can be used for traceability.
+                    {result
+                      ? ownershipStatus === "Verified"
+                        ? "The AI output is linked to a verified source and contains ownership information that can be used for traceability."
+                        : "The detection result was received, but no verified source ownership information was available."
+                      : "Upload an audio file above to receive a real Module 2 clone-detection result."}
                   </p>
                 </div>
               </div>
