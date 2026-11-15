@@ -1,7 +1,21 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+export default function OwnershipTagPage() {
+  const router = useRouter();
+  const ownershipData = {
+    ownershipStatus: "Verified",
+    owner: "Lubaba Basri",
+    source: "Voice Profile",
+    origin: "DIRF Gateway",
+    traceId: "DIRF-92831",
+    decision: "ALLOW",
+    confidence: "High",
+
+
 
 type Provenance = {
   ownerDisplayName?: string;
@@ -120,7 +134,10 @@ export default function OwnershipTagPage() {
         </div>
 
         <div className="px-4 mb-6">
-          <button className="w-full bg-[#4648d4] hover:bg-[#6063ee] text-white py-2 px-4 rounded-md text-sm font-medium transition-colors duration-200 shadow-sm flex items-center justify-center gap-2">
+          <button
+            onClick={() => router.push("/consent")}
+            className="w-full bg-[#4648d4] hover:bg-[#6063ee] text-white py-2 px-4 rounded-md text-sm font-medium transition-colors duration-200 shadow-sm flex items-center justify-center gap-2"
+          >
             <span className="material-symbols-outlined text-[18px]">
               add
             </span>
@@ -131,6 +148,10 @@ export default function OwnershipTagPage() {
         <nav className="flex-1 space-y-[2px]">
           {[
             { icon: "dashboard", label: "Dashboard", href: "/dashboard" },
+            { icon: "fingerprint", label: "Identity Registry", href: "/consent" },
+            { icon: "warning", label: "Security Alerts", href: "/alerts" },
+            { icon: "gavel", label: "Provenance Tags", href: "/ownership-tag", active: true },
+            { icon: "fact_check", label: "AI Training Gate", href: "/training-authorization" },
             { icon: "fingerprint", label: "Source Ownership", href: "/ownership-tag", active: true },
             { icon: "history", label: "Behavioral Memory", href: "/behavioral-memory" },
             { icon: "school", label: "Training Authorization", href: "/training-authorization" },
