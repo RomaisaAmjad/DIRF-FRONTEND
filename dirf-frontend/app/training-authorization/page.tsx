@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 
 const REASON_EXPLANATIONS: Record<string, string> = {
@@ -14,6 +14,7 @@ const REASON_EXPLANATIONS: Record<string, string> = {
 };
 
 function TrainingAuthorizationContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialSubjectId = searchParams.get("subjectId") || "";
 
@@ -130,8 +131,13 @@ function TrainingAuthorizationContent() {
 
         {/* New Permission Button */}
         <div className="px-4 mb-6">
-          <button className="w-full bg-[#4648d4] hover:bg-[#6063ee] text-white py-2 px-4 rounded-md text-sm font-medium transition-colors duration-200 shadow-sm flex items-center justify-center gap-2">
-            <span className="material-symbols-outlined text-[18px]">add</span>
+          <button
+            onClick={() => router.push("/consent")}
+            className="w-full bg-[#4648d4] hover:bg-[#6063ee] text-white py-2 px-4 rounded-md text-sm font-medium transition-colors duration-200 shadow-sm flex items-center justify-center gap-2"
+          >
+            <span className="material-symbols-outlined text-[18px]">
+              add
+            </span>
             New Permission
           </button>
         </div>
@@ -140,13 +146,10 @@ function TrainingAuthorizationContent() {
         <nav className="flex-1 space-y-[2px]">
           {[
             { icon: "dashboard", label: "Dashboard", href: "/dashboard" },
-            { icon: "school", label: "Training Authorization", href: "/training-authorization", active: true },
-            { icon: "fingerprint", label: "Source Ownership", href: "/ownership-tag" },
-            { icon: "security", label: "Security Alerts", href: "/alerts" },
-            { icon: "history", label: "Behavioral Memory", href: "/behavioral-memory" },
-            { icon: "gavel", label: "Framework Rights", href: "#" },
-            { icon: "hub", label: "Integrations", href: "#" },
-            { icon: "settings", label: "Settings", href: "#" },
+            { icon: "fingerprint", label: "Identity Registry", href: "/consent" },
+            { icon: "warning", label: "Security Alerts", href: "/alerts" },
+            { icon: "gavel", label: "Provenance Tags", href: "/ownership-tag" },
+            { icon: "fact_check", label: "AI Training Gate", href: "/training-authorization", active: true },
           ].map((item) => (
             <Link
               key={item.label}

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/navigation";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 export default function SecurityAlertsPage() {
@@ -73,39 +73,27 @@ export default function SecurityAlertsPage() {
 
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto space-y-1">
-          <button
-            onClick={() => router.push("/dashboard")}
-            className="w-full flex items-center gap-3 px-3 py-2 text-[#475569] text-sm font-medium hover:bg-[#f1f5f9] rounded transition-colors"
-          >
-            <span className="material-symbols-outlined text-[20px]">dashboard</span>
-            Dashboard
-          </button>
-
-          <button
-            className="w-full flex items-center gap-3 px-3 py-2 text-[#4648d4] font-bold border-l-4 border-[#4648d4] bg-[#4648d4]/10 text-sm rounded-r transition-colors"
-          >
-            <span className="material-symbols-outlined text-[20px] text-[#4648d4]">
-              security
-            </span>
-            Security Alerts
-          </button>
-
           {[
-            { icon: "history", label: "Activity & Transparency" },
-            { icon: "verified_user", label: "Asset Rights" },
-            { icon: "school", label: "Training Authorization" },
-            { icon: "account_balance", label: "Source Ownership" },
+            { icon: "dashboard", label: "Dashboard", href: "/dashboard" },
+            { icon: "fingerprint", label: "Identity Registry", href: "/consent" },
+            { icon: "warning", label: "Security Alerts", href: "/alerts", active: true },
+            { icon: "gavel", label: "Provenance Tags", href: "/ownership-tag" },
+            { icon: "fact_check", label: "AI Training Gate", href: "/training-authorization" },
           ].map((item) => (
-            <a
+            <Link
               key={item.label}
-              href="#"
-              className="flex items-center gap-3 px-3 py-2 text-[#475569] text-sm font-medium hover:bg-[#f1f5f9] rounded transition-colors"
+              href={item.href}
+              className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded transition-colors ${
+                item.active
+                  ? "text-[#4648d4] font-bold border-l-4 border-[#4648d4] bg-[#4648d4]/10 rounded-r"
+                  : "text-[#475569] font-medium hover:bg-[#f1f5f9]"
+              }`}
             >
-              <span className="material-symbols-outlined text-[20px]">
+              <span className={`material-symbols-outlined text-[20px] ${item.active ? "text-[#4648d4]" : ""}`}>
                 {item.icon}
               </span>
               {item.label}
-            </a>
+            </Link>
           ))}
         </nav>
 
