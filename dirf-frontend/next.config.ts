@@ -7,21 +7,10 @@ const nextConfig: NextConfig = {
   outputFileTracingRoot: path.join(__dirname),
   async rewrites() {
     return [
+      // Proxy all API routes to the backend
       {
-        source: "/api/royalties/:path*",
-        destination: `${BACKEND_URL}/api/royalties/:path*`,
-      },
-      {
-        source: "/api/royalties",
-        destination: `${BACKEND_URL}/api/royalties`,
-      },
-      {
-        source: "/api/audit-log/:path*",
-        destination: `${BACKEND_URL}/api/audit-log/:path*`,
-      },
-      {
-        source: "/api/audit-log",
-        destination: `${BACKEND_URL}/api/audit-log`,
+        source: "/api/:path*",
+        destination: `${BACKEND_URL}/api/:path*`,
       },
     ];
   },
