@@ -1,0 +1,58 @@
+import { NextRequest, NextResponse } from "next/server";
+
+const BACKEND_URL = process.env.DIRF_BACKEND_URL || "http://localhost:5000";
+const DEFAULT_USER_ID = process.env.DEFAULT_USER_ID || "afab7626-3584-4162-9315-c180478b8ec4";
+
+export async function GET(request: NextRequest) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const userId = searchParams.get("userId") || DEFAULT_USER_ID;
+
+    if (!userId) {
+      return NextResponse.json(
+        { success: false, error: "User ID is required" },
+        { status: 400 }
+      );
+    }
+
+    const backendUrl = `${BACKEND_URL}/api/alerts/stats?userId=${encodeURIComponent(userId)}`;
+
+    const response = await fetch(backendUrl, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": process.env.DIRF_API_KEY || "",
+        "x-api-secret": process.env.DIRF_API_SECRET || "",
+        ...(request.headers.get("authorization")
+          ? { authorization: request.headers.get("authorization")! }
+          : {}),
+      },
+      signal: AbortSignal.timeout(6000),
+      cache: "no-store",
+    });
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      return NextResponse.json(
+        data || { success: false, error: `Backend returned ${response.status}` },
+        { status: response.status }
+      );
+    }
+
+    return NextResponse.json(data, {
+      status: 200,
+      headers: {
+        "Cache-Control": "no-store, no-cache, must-revalidate",
+      },
+    });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Unable to fetch alert stats";
+    console.error("Alert stats proxy error:", message);
+
+    return NextResponse.json(
+      { success: false, error: "Unable to connect to backend alert stats service" },
+      { status: 503 }
+    );
+  }
+}
