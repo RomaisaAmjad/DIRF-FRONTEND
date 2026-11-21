@@ -168,7 +168,6 @@ export default function SecurityAlertsPage() {
         <nav className="flex-1 overflow-y-auto space-y-1">
           {[
             { icon: "dashboard", label: "Dashboard", href: "/dashboard" },
-            { icon: "fingerprint", label: "Identity Registry", href: "/consent" },
             { icon: "warning", label: "Security Alerts", href: "/alerts", active: true },
             { icon: "gavel", label: "Provenance Tags", href: "/ownership-tag" },
             { icon: "fact_check", label: "AI Training Gate", href: "/training-authorization" },

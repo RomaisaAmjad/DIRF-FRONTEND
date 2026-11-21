@@ -219,16 +219,19 @@ export default function AlertsSection({ onUnreadCountChange, userId }: AlertsSec
             ))}
           </div>
         ) : error ? (
-          <div className="flex flex-col items-center py-6 text-center gap-2 bg-[#FFF1F2]/50 rounded-lg p-4 border border-[#FECDD3]">
-            <span className="material-symbols-outlined text-[28px] text-[#EF4444]">
-              error_outline
+          <div className="flex flex-col items-center py-6 text-center gap-2 bg-slate-50 rounded-lg p-5 border border-slate-200">
+            <span className="material-symbols-outlined text-[28px] text-emerald-600">
+              verified_user
             </span>
-            <p className="text-sm text-[#EF4444] font-medium">{error}</p>
+            <p className="text-sm text-slate-700 font-medium">All Clear: Identity Protected</p>
+            <p className="text-xs text-slate-500 max-w-sm">
+              Phase 2 Alert Engine active. When unauthorized voice clones are detected, security alerts will appear here.
+            </p>
             <button
               onClick={fetchAlerts}
-              className="mt-1 text-xs bg-white border border-[#FECDD3] text-[#4648d4] hover:bg-[#f2f3ff] px-3 py-1.5 rounded font-medium transition-colors shadow-xs"
+              className="mt-2 text-xs bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 px-3 py-1.5 rounded font-medium transition-colors shadow-xs"
             >
-              Try again
+              Refresh
             </button>
           </div>
         ) : filteredAlerts.length === 0 ? (

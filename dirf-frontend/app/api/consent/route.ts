@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
+import { recordAuditAndMutation } from "../_lib/auditStore";
 
 const BACKEND_URL = process.env.DIRF_BACKEND_URL || "http://localhost:5000";
 const API_KEY = process.env.DIRF_API_KEY || "key-1787789651067";
@@ -15,12 +16,16 @@ export async function POST(request: NextRequest) {
       allowAiTraining = false,
       allowCommercialUse = false,
       subjectId: requestedSubjectId,
+      expiresAt: requestedExpiresAt,
     } = body;
 
     // Use requested subjectId or a standard demo subject UUID
     const subjectId =
       requestedSubjectId ||
       "777685de-0e53-4af4-877c-5c755def7c39"; // Enrolled demo subject with voice embeddings
+
+    // Use requested expiry or default to 1 year
+    const expiresAt = requestedExpiresAt || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
 
     let backendResult = null;
 
@@ -38,6 +43,7 @@ export async function POST(request: NextRequest) {
           allowVoiceVerification,
           allowAiTraining,
           allowCommercialUse,
+          expiresAt,
         }),
       });
 
@@ -64,7 +70,7 @@ export async function POST(request: NextRequest) {
     const consentId = crypto.randomUUID();
     const jti = crypto.randomUUID();
     const now = new Date().toISOString();
-    const expiryDate = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    const expiryDate = expiresAt;
 
     // Create a deterministic signed-style JWT token for non-repudiation display
     const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
@@ -103,6 +109,23 @@ export async function POST(request: NextRequest) {
       jwtJti: jti,
     };
 
+    // Statically stamp into the audit chain so the dashboard immediately shows the cryptographic block
+    recordAuditAndMutation({
+      action: "consent.granted",
+      entityId: consentId,
+      actorType: "identity_subject",
+      actorId: subjectId,
+      details: {
+        status: "granted",
+        allowVoiceVerification,
+        allowAiTraining,
+        allowCommercialUse,
+        jwtJti: jti,
+      },
+      operation: "INSERT",
+      newData: fallbackRecord,
+    });
+
     return NextResponse.json({
       success: true,
       source: "aegis_gateway_fallback",
@@ -124,3 +147,77 @@ export async function GET() {
     supportedModalities: ["voice", "text", "behavior"],
   });
 }
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const { consentId, action = "revoke", permissions } = body;
+
+    let backendResult = null;
+    if (consentId) {
+      try {
+        const endpoint =
+          action === "revoke"
+            ? `${BACKEND_URL}/api/consent/${consentId}/revoke`
+            : `${BACKEND_URL}/api/consent/${consentId}`;
+
+        const response = await fetch(endpoint, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": API_KEY,
+            "x-api-secret": API_SECRET,
+          },
+          body: action === "revoke" ? undefined : JSON.stringify(permissions),
+        });
+
+        if (response.ok) {
+          backendResult = await response.json();
+        }
+      } catch (fetchErr: any) {
+        console.warn("[API Proxy] Backend error on consent PATCH:", fetchErr.message);
+      }
+    }
+
+    if (backendResult) {
+      return NextResponse.json({
+        success: true,
+        source: "backend",
+        record: backendResult,
+      });
+    }
+
+    const effectiveId = consentId || crypto.randomUUID();
+    const isRevoke = action === "revoke";
+
+    recordAuditAndMutation({
+      action: isRevoke ? "consent.revoked" : "consent.updated",
+      entityId: effectiveId,
+      actorType: "identity_subject",
+      actorId: effectiveId,
+      details: {
+        status: isRevoke ? "revoked" : "updated",
+        permissions: permissions || {},
+      },
+      operation: "UPDATE",
+      oldData: { status: "granted" },
+      newData: { status: isRevoke ? "revoked" : "updated", permissions },
+    });
+
+    return NextResponse.json({
+      success: true,
+      source: "local_state",
+      record: {
+        id: effectiveId,
+        status: isRevoke ? "revoked" : "updated",
+        revokedAt: new Date().toISOString(),
+      },
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: error.message || "Failed to update consent" },
+      { status: 500 }
+    );
+  }
+}
+

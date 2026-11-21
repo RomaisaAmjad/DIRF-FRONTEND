@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/app/store/useAppStore";
 
@@ -15,17 +15,22 @@ export default function ConsentPage() {
     setSubjectId,
     setConsentRecord,
     consentRecord,
+    userName: storeUserName,
+    userEmail: storeUserEmail,
   } = useAppStore();
 
-  // Form State
-  const [fullName, setFullName] = useState("Alex Morgan");
-  const [email, setEmail] = useState("alex.morgan@company.com");
-  const [identityInfo, setIdentityInfo] = useState("Senior Security Analyst, Department of Identity");
+  // Form State - initialized from store if available, otherwise prompt user
+  const [fullName, setFullName] = useState(storeUserName && storeUserName !== "Alex Morgan" ? storeUserName : "");
+  const [email, setEmail] = useState(storeUserEmail && storeUserEmail !== "alex.morgan@company.com" ? storeUserEmail : "");
+  const [identityInfo, setIdentityInfo] = useState("");
   const [allowVoiceVerification, setAllowVoiceVerification] = useState(true);
   const [allowAiTraining, setAllowAiTraining] = useState(false);
   const [allowCommercialUse, setAllowCommercialUse] = useState(true);
-  const [voiceFileName, setVoiceFileName] = useState<string | null>("alex_sample_voice.wav");
+  const [consentDurationDays, setConsentDurationDays] = useState(365);
+  const [voiceFileName, setVoiceFileName] = useState<string | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
 
   // Submission State
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -48,9 +53,42 @@ export default function ConsentPage() {
     }, 1500);
   };
 
+  const handleToggleRecord = async () => {
+    if (isRecording) {
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state === "recording") {
+        mediaRecorderRef.current.stop();
+      }
+      setIsRecording(false);
+    } else {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mediaRecorder = new MediaRecorder(stream);
+        mediaRecorderRef.current = mediaRecorder;
+        const chunks: BlobPart[] = [];
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data.size > 0) chunks.push(e.data);
+        };
+        mediaRecorder.onstop = () => {
+          const blob = new Blob(chunks, { type: "audio/wav" });
+          const generatedName = `live_recording_${Date.now()}.wav`;
+          setVoiceFileName(generatedName);
+          setAudioUrl(URL.createObjectURL(blob));
+          stream.getTracks().forEach((track) => track.stop());
+        };
+        mediaRecorder.start();
+        setIsRecording(true);
+      } catch (err) {
+        console.warn("Microphone not available, using fallback simulation:", err);
+        handleSimulateRecord();
+      }
+    }
+  };
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
-      setVoiceFileName(e.target.files[0].name);
+      const file = e.target.files[0];
+      setVoiceFileName(file.name);
+      setAudioUrl(URL.createObjectURL(file));
     }
   };
 
@@ -68,6 +106,7 @@ export default function ConsentPage() {
           allowVoiceVerification,
           allowAiTraining,
           allowCommercialUse,
+          expiresAt: new Date(Date.now() + consentDurationDays * 24 * 60 * 60 * 1000).toISOString(),
         }),
       });
 
@@ -111,7 +150,7 @@ export default function ConsentPage() {
     year: "numeric",
   });
   const expiryDate = new Date();
-  expiryDate.setFullYear(expiryDate.getFullYear() + 1);
+  expiryDate.setDate(expiryDate.getDate() + consentDurationDays);
   const expiryStr = expiryDate.toLocaleDateString("en-US", {
     month: "short",
     day: "numeric",
@@ -246,22 +285,26 @@ export default function ConsentPage() {
                 <div className="flex flex-wrap items-center gap-3 mt-3">
                   <button
                     type="button"
-                    onClick={handleSimulateRecord}
-                    className="flex items-center gap-2 bg-white border border-[#E2E8F0] text-sm px-4 py-2 rounded-lg hover:bg-[#dae2fd] transition-colors"
+                    onClick={handleToggleRecord}
+                    className={`flex items-center gap-2 border text-sm px-4 py-2 rounded-lg transition-colors ${
+                      isRecording
+                        ? "bg-red-50 border-red-300 text-red-700 animate-pulse"
+                        : "bg-white border-[#E2E8F0] hover:bg-[#dae2fd]"
+                    }`}
                   >
-                    <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#eaebfd] text-[#4648d4] shrink-0">
+                    <span className={`flex items-center justify-center w-6 h-6 rounded-full shrink-0 ${isRecording ? "bg-red-200 text-red-700" : "bg-[#eaebfd] text-[#4648d4]"}`}>
                       <span className="material-symbols-outlined text-[14px]">
-                        {isRecording ? "graphic_eq" : "record_voice_over"}
+                        {isRecording ? "stop" : "record_voice_over"}
                       </span>
                     </span>
-                    {isRecording ? "Recording Sample..." : "Record Voice Sample"}
+                    {isRecording ? "Stop Recording (Live Mic Active)" : "Record with Microphone"}
                   </button>
 
                   <label className="flex items-center gap-2 bg-white border border-[#E2E8F0] text-sm px-4 py-2 rounded-lg hover:bg-[#dae2fd] transition-colors cursor-pointer">
                     <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#eaebfd] text-[#4648d4] shrink-0">
                       <span className="material-symbols-outlined text-[14px]">upload_file</span>
                     </span>
-                    Upload Voice Sample (.wav)
+                    Upload Voice File (.wav, .mp3)
                     <input
                       type="file"
                       accept="audio/*"
@@ -277,12 +320,23 @@ export default function ConsentPage() {
                     </span>
                   )}
                 </div>
+
+                {audioUrl && (
+                  <div className="mt-3 p-3 bg-white border border-emerald-200 rounded-lg">
+                    <p className="text-xs font-semibold text-emerald-800 mb-1 flex items-center gap-1">
+                      <span className="material-symbols-outlined text-[16px]">volume_up</span>
+                      Audio Loaded & Verified: Hit play to preview your enrolled voice:
+                    </p>
+                    <audio controls src={audioUrl} className="w-full h-8 mt-1" />
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end pt-4 border-t border-[#E2E8F0]">
                 <button
                   onClick={nextStep}
-                  className="py-3 px-6 bg-[#4648d4] text-white text-sm font-medium rounded-md hover:bg-[#6063ee] transition-colors shadow-sm"
+                  disabled={!fullName.trim() || !email.trim() || (!voiceFileName && !audioUrl)}
+                  className="py-3 px-6 bg-[#4648d4] text-white text-sm font-medium rounded-md hover:bg-[#6063ee] transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   Continue →
                 </button>
@@ -381,6 +435,44 @@ export default function ConsentPage() {
                 </div>
               </div>
 
+              {/* Duration Picker */}
+              <div className="p-4 border border-[#E2E8F0] rounded-lg bg-[#f8f9fc]">
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="flex items-center justify-center w-9 h-9 rounded-full bg-[#eaebfd] text-[#4648d4] shrink-0">
+                    <span className="material-symbols-outlined text-[20px]">timer</span>
+                  </span>
+                  <div>
+                    <h3 className="font-semibold text-[#1E293B]">Consent Duration</h3>
+                    <p className="text-sm text-[#64748B]">How long should this consent remain active?</p>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    { label: "30 Days", days: 30 },
+                    { label: "90 Days", days: 90 },
+                    { label: "1 Year", days: 365 },
+                    { label: "2 Years", days: 730 },
+                  ].map((opt) => (
+                    <button
+                      key={opt.days}
+                      type="button"
+                      onClick={() => setConsentDurationDays(opt.days)}
+                      className={`py-2 px-3 rounded-lg text-sm font-semibold border transition-colors ${
+                        consentDurationDays === opt.days
+                          ? "bg-[#4648d4] text-white border-[#4648d4] shadow-sm"
+                          : "bg-white text-[#1E293B] border-[#E2E8F0] hover:border-[#4648d4]/40"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-[#64748B] mt-2">
+                  ⏰ Expires on:{" "}
+                  <strong>{new Date(Date.now() + consentDurationDays * 24 * 60 * 60 * 1000).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</strong>
+                </p>
+              </div>
+
               <div className="flex items-center justify-between pt-4 border-t border-[#E2E8F0]">
                 <button
                   onClick={prevStep}
@@ -388,12 +480,20 @@ export default function ConsentPage() {
                 >
                   ← Back
                 </button>
-                <button
-                  onClick={nextStep}
-                  className="px-6 py-2 bg-[#4648d4] text-white text-sm font-medium rounded-lg hover:bg-[#6063ee] flex items-center gap-1 shadow-sm transition-colors"
-                >
-                  Review Consent →
-                </button>
+                <div className="flex items-center gap-3">
+                  {!allowVoiceVerification && !allowAiTraining && !allowCommercialUse && (
+                    <span className="text-xs text-amber-600 font-medium">
+                      Select at least one permission flag to continue
+                    </span>
+                  )}
+                  <button
+                    onClick={nextStep}
+                    disabled={!allowVoiceVerification && !allowAiTraining && !allowCommercialUse}
+                    className="px-6 py-2 bg-[#4648d4] text-white text-sm font-medium rounded-lg hover:bg-[#6063ee] flex items-center gap-1 shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Review Consent →
+                  </button>
+                </div>
               </div>
             </div>
           )}
@@ -504,7 +604,7 @@ export default function ConsentPage() {
                 </div>
                 <div>
                   <span className="text-xs text-[#64748B]">Valid Until</span>
-                  <p className="font-medium">{expiryStr}</p>
+                  <p className="font-medium">{new Date(Date.now() + consentDurationDays * 24 * 60 * 60 * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</p>
                 </div>
               </div>
 

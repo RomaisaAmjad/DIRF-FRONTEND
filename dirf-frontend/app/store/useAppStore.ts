@@ -13,6 +13,7 @@ export type ConsentRecordInfo = {
   jwtJti?: string;
   status?: string;
   grantedAt?: string;
+  expiresAt?: string;
   allowVoiceVerification?: boolean;
   allowAiTraining?: boolean;
   allowCommercialUse?: boolean;
