@@ -25,9 +25,10 @@ type AppState = {
   userEmail: string;
   idNumber: string;
   subjectId: string;
+  token: string | null;
   consentRecord: ConsentRecordInfo | null;
   permissions: PermissionsState;
-  login: (name: string, email?: string) => void;
+  login: (name: string, email?: string, token?: string, subjectId?: string) => void;
   logout: () => void;
   setUserData: (data: { name?: string; email?: string; idNumber?: string }) => void;
   setPermissions: (permissions: Partial<PermissionsState>) => void;
@@ -41,24 +42,42 @@ export const useAppStore = create<AppState>((set) => ({
   userEmail: "alex.morgan@company.com",
   idNumber: "",
   subjectId: "",
+  token: null,
   consentRecord: null,
   permissions: {
     voiceVerification: true,
     aiTraining: false,
     commercialUse: false,
   },
-  login: (name: string, email?: string) =>
-    set({ isLoggedIn: true, userName: name, userEmail: email ?? "" }),
-  logout: () =>
+  login: (name: string, email?: string, token?: string, subjectId?: string) => {
+    set({
+      isLoggedIn: true,
+      userName: name,
+      userEmail: email ?? "",
+      token: token || null,
+      ...(subjectId ? { subjectId } : {}),
+    });
+    if (typeof window !== "undefined") {
+      if (token) localStorage.setItem("accessToken", token);
+      if (subjectId) localStorage.setItem("subjectId", subjectId);
+    }
+  },
+  logout: () => {
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("subjectId");
+    }
     set({
       isLoggedIn: false,
       userName: "",
       userEmail: "",
       idNumber: "",
       subjectId: "",
+      token: null,
       consentRecord: null,
       permissions: { voiceVerification: true, aiTraining: false, commercialUse: false },
-    }),
+    });
+  },
   setUserData: (data) =>
     set((state) => ({
       userName: data.name ?? state.userName,
@@ -69,6 +88,11 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) => ({
       permissions: { ...state.permissions, ...permissions },
     })),
-  setSubjectId: (subjectId) => set({ subjectId }),
+  setSubjectId: (subjectId) => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("subjectId", subjectId);
+    }
+    set({ subjectId });
+  },
   setConsentRecord: (consentRecord) => set({ consentRecord }),
 }));
