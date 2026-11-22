@@ -117,7 +117,7 @@ export default function OwnershipTagPage() {
       <aside className="fixed h-full w-[260px] left-0 top-0 border-r border-[#E2E8F0] shadow-sm bg-white flex flex-col py-4 px-3 overflow-y-auto z-50">
         <div className="px-4 mb-6 flex items-center justify-center">
           <div className="text-xl font-bold text-[#4648d4]">
-            DIRF Gateway
+            Aegis Gateway
           </div>
         </div>
 

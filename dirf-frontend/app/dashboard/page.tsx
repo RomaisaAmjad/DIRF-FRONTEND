@@ -21,6 +21,7 @@ type StatsData = {
 
 export default function DashboardPage() {
   const storeIdNumber = useAppStore((state) => state.idNumber);
+  const storeSubjectId = useAppStore((state) => state.subjectId);
   const voiceVerification = useAppStore((state) => state.permissions.voiceVerification);
   const aiTraining = useAppStore((state) => state.permissions.aiTraining);
   const commercialUse = useAppStore((state) => state.permissions.commercialUse);
@@ -28,17 +29,18 @@ export default function DashboardPage() {
   const setStorePermissions = useAppStore((state) => state.setPermissions);
   const setConsentRecord = useAppStore((state) => state.setConsentRecord);
 
-  // Allow URL query parameter ?userId= to override store / default
+  // Allow URL query parameter ?userId= or ?subjectId= to override store / default
   const [urlUserId, setUrlUserId] = useState<string | null>(null);
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      const qUser = params.get("userId");
+      const qUser = params.get("userId") || params.get("subjectId");
       if (qUser) setUrlUserId(qUser);
     }
   }, []);
 
-  const activeUserId = urlUserId || storeIdNumber || DEFAULT_USER_ID;
+  // Priority: URL param > IdentitySubject ID from store/consent > User ID > default
+  const activeUserId = urlUserId || storeSubjectId || consentRecord?.subjectId || storeIdNumber || DEFAULT_USER_ID;
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSandboxOpen, setIsSandboxOpen] = useState(false);
@@ -166,7 +168,7 @@ export default function DashboardPage() {
       <aside className={`fixed h-full w-[260px] left-0 top-0 border-r border-[#E2E8F0] shadow-sm bg-white flex flex-col py-4 px-3 overflow-y-auto z-50 transition-transform duration-300 ease-in-out ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}>
         <div className="px-4 mb-6 flex items-center justify-between">
           <Link href="/dashboard" onClick={() => setMobileMenuOpen(false)}>
-            <img src={logoUrl} alt="DIRF Gateway Logo" className="h-12 w-auto object-contain cursor-pointer" />
+            <img src={logoUrl} alt="Aegis Gateway Logo" className="h-12 w-auto object-contain cursor-pointer" />
           </Link>
           <button onClick={() => setMobileMenuOpen(false)} className="md:hidden text-[#5c5f61] p-1 rounded hover-bg-[#f2f3ff]">
             <span className="material-symbols-outlined text-[20px]">close</span>
