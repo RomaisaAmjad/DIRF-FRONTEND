@@ -32,20 +32,22 @@ const DEFAULT_USER_ID = "afab7626-3584-4162-9315-c180478b8ec4";
 export default function SecurityAlertsPage() {
   const router = useRouter();
   const storeIdNumber = useAppStore((state) => state.idNumber);
+  const storeSubjectId = useAppStore((state) => state.subjectId);
+  const consentRecord = useAppStore((state) => state.consentRecord);
 
-  // Allow URL query parameter ?userId= to override store / default
+  // Allow URL query parameter ?userId= or ?subjectId= to override store / default
   const [urlUserId, setUrlUserId] = useState<string | null>(null);
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      const qUser = params.get("userId");
+      const qUser = params.get("userId") || params.get("subjectId");
       if (qUser) {
         setUrlUserId(qUser);
       }
     }
   }, []);
 
-  const activeUserId = urlUserId || storeIdNumber || DEFAULT_USER_ID;
+  const activeUserId = urlUserId || storeSubjectId || consentRecord?.subjectId || storeIdNumber || DEFAULT_USER_ID;
 
   const [alerts, setAlerts] = useState<AlertRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -159,7 +161,7 @@ export default function SecurityAlertsPage() {
           <Link href="/dashboard">
             <img
               src="https://lh3.googleusercontent.com/aida-public/AB6AXuDqn1QQVKdUfvC97yPqfZsSrwBTiOQoYDzx6_jkiYuIa-pllNomVFk_XLCqKsiemLg0YG0jk392Q-6o8FrwSuoYjnR97iswi6Ms5Lje9J2l-oCNcna40dDsGMj7_-C-uahvlYhGEwdvFewvgzbJMX-E28VGXZ4FJLTNrRCYKDmFmw-X1r7g8qmAoyGHTGGT_YxBo60LnY1_Lb2qDlIqRFIOw3T3DfetFuCzVpk-JBo3tWymhBywn03SzWxnTWhICpWmqA"
-              alt="DIRF Gateway Logo"
+              alt="Aegis Gateway Logo"
               className="h-8 w-auto object-contain cursor-pointer"
             />
           </Link>

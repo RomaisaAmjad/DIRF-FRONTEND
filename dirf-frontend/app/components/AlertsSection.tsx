@@ -34,20 +34,23 @@ interface AlertsSectionProps {
 
 export default function AlertsSection({ onUnreadCountChange, userId }: AlertsSectionProps) {
   const storeIdNumber = useAppStore((state) => state.idNumber);
+  const storeSubjectId = useAppStore((state) => state.subjectId);
+  const consentRecord = useAppStore((state) => state.consentRecord);
 
-  // Allow URL query parameter ?userId= to override store / default
+  // Allow URL query parameter ?userId= or ?subjectId= to override store / default
   const [urlUserId, setUrlUserId] = useState<string | null>(null);
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
-      const qUser = params.get("userId");
+      const qUser = params.get("userId") || params.get("subjectId");
       if (qUser) {
         setUrlUserId(qUser);
       }
     }
   }, []);
 
-  const activeUserId = userId || urlUserId || storeIdNumber || DEFAULT_USER_ID;
+  // Priority: prop > URL param > IdentitySubject ID from store/consent > User ID > default
+  const activeUserId = userId || urlUserId || storeSubjectId || consentRecord?.subjectId || storeIdNumber || DEFAULT_USER_ID;
 
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [filter, setFilter] = useState<"all" | "unread">("all");
