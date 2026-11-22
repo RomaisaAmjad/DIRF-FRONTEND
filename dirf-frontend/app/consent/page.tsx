@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAppStore } from "@/app/store/useAppStore";
 
@@ -17,7 +17,22 @@ export default function ConsentPage() {
     consentRecord,
     userName: storeUserName,
     userEmail: storeUserEmail,
+    token,
   } = useAppStore();
+
+  // Auth check state
+  const [authChecked, setAuthChecked] = useState(false);
+
+  // Redirect unauthenticated users to login
+  useEffect(() => {
+    const savedToken = typeof window !== "undefined" ? localStorage.getItem("accessToken") : null;
+    const currentToken = token || savedToken;
+    if (!currentToken) {
+      router.replace("/login");
+    } else {
+      setAuthChecked(true);
+    }
+  }, [token, router]);
 
   // Form State - initialized from store if available, otherwise prompt user
   const [fullName, setFullName] = useState(storeUserName && storeUserName !== "Alex Morgan" ? storeUserName : "");
@@ -97,12 +112,21 @@ export default function ConsentPage() {
     setSubmitError("");
 
     try {
+      const activeToken = token || (typeof window !== "undefined" ? localStorage.getItem("accessToken") : null);
+      const activeSubjectId = useAppStore.getState().subjectId || (typeof window !== "undefined" ? localStorage.getItem("subjectId") : null);
+
+      if (!activeSubjectId) {
+        throw new Error("Unable to determine subject ID. Please sign in again.");
+      }
+
       const response = await fetch("/api/consent", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+        },
         body: JSON.stringify({
-          fullName,
-          email,
+          subjectId: activeSubjectId,
           allowVoiceVerification,
           allowAiTraining,
           allowCommercialUse,
@@ -112,11 +136,11 @@ export default function ConsentPage() {
 
       const data = await response.json();
 
-      if (!response.ok || !data.success) {
+      if (!response.ok) {
         throw new Error(data.error || "Failed to record consent on gateway");
       }
 
-      const record = data.record;
+      const record = data.record || data;
       setCreatedConsent(record);
 
       // Synchronize with global Zustand store
@@ -156,6 +180,17 @@ export default function ConsentPage() {
     day: "numeric",
     year: "numeric",
   });
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FC]">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-8 h-8 border-2 border-[#4648d4] border-t-transparent rounded-full animate-spin" />
+          <p className="text-sm text-[#64748B] font-medium">Verifying authorization...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F9FC] font-sans antialiased">
