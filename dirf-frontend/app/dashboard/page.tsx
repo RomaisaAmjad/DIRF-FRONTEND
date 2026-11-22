@@ -54,6 +54,37 @@ export default function DashboardPage() {
     auditEvents24h: 0,
   });
 
+  // Sync state from server on load so modal and KPI cards always reflect latest state
+  useEffect(() => {
+    async function syncPermissionsFromServer() {
+      try {
+        const res = await fetch("/api/consent");
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.latestPermissions) {
+            setStorePermissions({
+              voiceVerification: Boolean(data.latestPermissions.voice),
+              aiTraining: Boolean(data.latestPermissions.ai),
+              commercialUse: Boolean(data.latestPermissions.comm),
+            });
+            if (consentRecord) {
+              setConsentRecord({
+                ...consentRecord,
+                status: data.latestPermissions.status || "granted",
+                allowVoiceVerification: Boolean(data.latestPermissions.voice),
+                allowAiTraining: Boolean(data.latestPermissions.ai),
+                allowCommercialUse: Boolean(data.latestPermissions.comm),
+              });
+            }
+          }
+        }
+      } catch (err) {
+        console.error("Failed to sync server permissions", err);
+      }
+    }
+    syncPermissionsFromServer();
+  }, []);
+
   const fetchDashboardStats = useCallback(async () => {
     try {
       setStatsLoading(true);

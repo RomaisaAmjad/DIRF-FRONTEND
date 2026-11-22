@@ -31,6 +31,8 @@ declare global {
   var __aegis_audit_logs: AuditLogEntry[] | undefined;
   // eslint-disable-next-line no-var
   var __aegis_mutation_logs: MutationLogEntry[] | undefined;
+  // eslint-disable-next-line no-var
+  var __aegis_latest_permissions: { voice: boolean; ai: boolean; comm: boolean; status: string } | undefined;
 }
 
 if (!globalThis.__aegis_audit_logs) {
@@ -38,6 +40,14 @@ if (!globalThis.__aegis_audit_logs) {
 }
 if (!globalThis.__aegis_mutation_logs) {
   globalThis.__aegis_mutation_logs = [];
+}
+
+export function setLatestServerPermissions(perms: { voice: boolean; ai: boolean; comm: boolean; status: string }) {
+  globalThis.__aegis_latest_permissions = perms;
+}
+
+export function getLatestServerPermissions() {
+  return globalThis.__aegis_latest_permissions;
 }
 
 const auditLogs = globalThis.__aegis_audit_logs;

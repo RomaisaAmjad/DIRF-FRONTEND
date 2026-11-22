@@ -350,17 +350,44 @@ export default function AuditLedgerCard() {
                       <td className="py-3 px-3 text-slate-600">
                         {entry.actorType || "identity_subject"}
                       </td>
-                      <td className="py-3 px-3 font-mono text-[11px] text-slate-500 truncate max-w-[280px]">
-                        {entry.newData
-                          ? JSON.stringify({
-                              status: entry.newData.status,
-                              permissions: {
-                                voice: entry.newData.allowVoiceVerification,
-                                ai: entry.newData.allowAiTraining,
-                                comm: entry.newData.allowCommercialUse,
-                              },
-                            })
-                          : "Record purged"}
+                      <td className="py-3 px-3 font-mono text-[11px] text-slate-700">
+                        {entry.newData ? (
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-semibold text-slate-800">
+                              {entry.newData.status ? `status: ${entry.newData.status}` : "updated"}
+                            </span>
+                            <span className="text-slate-300">|</span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                (entry.newData.allowVoiceVerification ?? entry.newData.permissions?.allowVoiceVerification ?? entry.newData.permissions?.voice)
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-red-50 text-red-600"
+                              }`}
+                            >
+                              Voice: {(entry.newData.allowVoiceVerification ?? entry.newData.permissions?.allowVoiceVerification ?? entry.newData.permissions?.voice) ? "ON" : "OFF"}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                (entry.newData.allowAiTraining ?? entry.newData.permissions?.allowAiTraining ?? entry.newData.permissions?.ai)
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-red-50 text-red-600"
+                              }`}
+                            >
+                              AI: {(entry.newData.allowAiTraining ?? entry.newData.permissions?.allowAiTraining ?? entry.newData.permissions?.ai) ? "ON" : "OFF"}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                (entry.newData.allowCommercialUse ?? entry.newData.permissions?.allowCommercialUse ?? entry.newData.permissions?.comm)
+                                  ? "bg-emerald-100 text-emerald-800"
+                                  : "bg-red-50 text-red-600"
+                              }`}
+                            >
+                              Comm: {(entry.newData.allowCommercialUse ?? entry.newData.permissions?.allowCommercialUse ?? entry.newData.permissions?.comm) ? "ON" : "OFF"}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400 italic">Record purged</span>
+                        )}
                       </td>
                     </tr>
                   ))}

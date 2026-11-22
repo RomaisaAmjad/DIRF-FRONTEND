@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import { recordAuditAndMutation } from "../_lib/auditStore";
+import { recordAuditAndMutation, setLatestServerPermissions, getLatestServerPermissions } from "../_lib/auditStore";
 
 const BACKEND_URL = process.env.DIRF_BACKEND_URL || "http://localhost:5000";
 const API_KEY = process.env.DIRF_API_KEY || "key-1787789651067";
@@ -126,6 +126,13 @@ export async function POST(request: NextRequest) {
       newData: fallbackRecord,
     });
 
+    setLatestServerPermissions({
+      voice: allowVoiceVerification,
+      ai: allowAiTraining,
+      comm: allowCommercialUse,
+      status: "granted",
+    });
+
     return NextResponse.json({
       success: true,
       source: "aegis_gateway_fallback",
@@ -141,10 +148,17 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET() {
+  const latest = getLatestServerPermissions();
   return NextResponse.json({
     status: "active",
     gateway: "Aegis Multi-Modal Consent Gateway",
     supportedModalities: ["voice", "text", "behavior"],
+    latestPermissions: latest || {
+      voice: true,
+      ai: false,
+      comm: false,
+      status: "granted",
+    },
   });
 }
 
@@ -190,6 +204,20 @@ export async function PATCH(request: NextRequest) {
     const effectiveId = consentId || crypto.randomUUID();
     const isRevoke = action === "revoke";
 
+    const normalizedNewData = {
+      status: isRevoke ? "revoked" : "updated",
+      allowVoiceVerification: isRevoke ? false : Boolean(permissions?.allowVoiceVerification),
+      allowAiTraining: isRevoke ? false : Boolean(permissions?.allowAiTraining),
+      allowCommercialUse: isRevoke ? false : Boolean(permissions?.allowCommercialUse),
+    };
+
+    setLatestServerPermissions({
+      voice: normalizedNewData.allowVoiceVerification,
+      ai: normalizedNewData.allowAiTraining,
+      comm: normalizedNewData.allowCommercialUse,
+      status: normalizedNewData.status,
+    });
+
     recordAuditAndMutation({
       action: isRevoke ? "consent.revoked" : "consent.updated",
       entityId: effectiveId,
@@ -197,11 +225,11 @@ export async function PATCH(request: NextRequest) {
       actorId: effectiveId,
       details: {
         status: isRevoke ? "revoked" : "updated",
-        permissions: permissions || {},
+        permissions: normalizedNewData,
       },
       operation: "UPDATE",
       oldData: { status: "granted" },
-      newData: { status: isRevoke ? "revoked" : "updated", permissions },
+      newData: normalizedNewData,
     });
 
     return NextResponse.json({
