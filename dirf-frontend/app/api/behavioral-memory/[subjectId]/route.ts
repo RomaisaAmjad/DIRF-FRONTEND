@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 
+const BACKEND_URL =
+  process.env.BACKEND_URL ||
+  process.env.DIRF_BACKEND_URL ||
+  "http://127.0.0.1:5000";
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ subjectId: string }> }
@@ -25,15 +30,15 @@ export async function GET(
     if (driftLevel) forwardParams.set("driftLevel", driftLevel);
 
     const queryString = forwardParams.toString() ? `?${forwardParams.toString()}` : "";
-    const backendUrl = `${process.env.DIRF_BACKEND_URL}/api/behavioral-memory/${encodeURIComponent(
+    const backendUrl = `${BACKEND_URL}/api/behavioral-memory/${encodeURIComponent(
       subjectId
     )}/drift-history${queryString}`;
 
     const response = await fetch(backendUrl, {
       method: "GET",
       headers: {
-        "x-api-key": process.env.DIRF_API_KEY || "",
-        "x-api-secret": process.env.DIRF_API_SECRET || "",
+        "x-api-key": process.env.DIRF_API_KEY || "key-1787789651067",
+        "x-api-secret": process.env.DIRF_API_SECRET || "verification-secret",
       },
     });
 
@@ -43,11 +48,11 @@ export async function GET(
       status: response.status,
     });
   } catch (error) {
-    console.error("Behavioral memory path proxy error:", error);
+    console.warn(`[Behavioral Memory Path Proxy] Backend unreachable at ${BACKEND_URL}:`, error);
 
     return NextResponse.json(
       { error: "Unable to connect to DIRF backend" },
-      { status: 500 }
+      { status: 503 }
     );
   }
 }

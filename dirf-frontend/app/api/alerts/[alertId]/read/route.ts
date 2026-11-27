@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const BACKEND_URL = process.env.DIRF_BACKEND_URL || "http://localhost:5000";
+const BACKEND_URL =
+  process.env.BACKEND_URL ||
+  process.env.DIRF_BACKEND_URL ||
+  "http://127.0.0.1:5000";
 
 export async function PATCH(
   request: NextRequest,
@@ -22,8 +25,8 @@ export async function PATCH(
       method: "PATCH",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": process.env.DIRF_API_KEY || "",
-        "x-api-secret": process.env.DIRF_API_SECRET || "",
+        "x-api-key": process.env.DIRF_API_KEY || "key-1787789651067",
+        "x-api-secret": process.env.DIRF_API_SECRET || "verification-secret",
       },
       signal: AbortSignal.timeout(6000),
     });
@@ -36,7 +39,7 @@ export async function PATCH(
     );
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Unable to mark alert as read";
-    console.error("Mark alert read proxy error:", message);
+    console.warn(`[Mark Alert Read Proxy] Backend unreachable at ${BACKEND_URL}: ${message}`);
 
     return NextResponse.json(
       { success: false, error: "Unable to connect to backend alert service" },

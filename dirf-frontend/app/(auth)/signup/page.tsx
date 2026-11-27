@@ -33,7 +33,7 @@ export default function SignupPage() {
 
     setUserData({ name: fullName, email });
     login(fullName, email);
-    router.push("/login");
+    router.push("/consent");
   }
 
   const logoUrl =
