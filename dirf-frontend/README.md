@@ -16,7 +16,13 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Backend configuration
+
+Copy `.env.example` to `.env.local` and set the backend URL and credentials for your environment. The frontend returns backend failures instead of substituting successful-looking empty security data.
+
+Demo authentication and local consent fallback are disabled by default. Enable them only for isolated development/demo environments, and provide unique secrets through `AEGIS_DEMO_AUTH_SECRET` and `AEGIS_CONSENT_SIGNING_SECRET`. Do not enable either fallback in production.
+
+When the backend is unavailable, audit and mutation history may come from the process-local fallback ledger; those records are not durable and are lost when the server process restarts.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 

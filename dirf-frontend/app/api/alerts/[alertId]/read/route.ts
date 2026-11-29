@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const BACKEND_URL = process.env.DIRF_BACKEND_URL || "http://localhost:5000";
+import { getBackendHeaders, getBackendUrl, getErrorMessage, readJsonResponse } from "../../../_lib/backend";
 
 export async function PATCH(
   request: NextRequest,
@@ -16,27 +15,21 @@ export async function PATCH(
       );
     }
 
-    const backendUrl = `${BACKEND_URL}/api/alerts/${encodeURIComponent(alertId)}/read`;
-
-    const response = await fetch(backendUrl, {
+    const response = await fetch(getBackendUrl(`/api/alerts/${encodeURIComponent(alertId)}/read`), {
       method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": process.env.DIRF_API_KEY || "",
-        "x-api-secret": process.env.DIRF_API_SECRET || "",
-      },
+      headers: getBackendHeaders(true),
       signal: AbortSignal.timeout(6000),
+      cache: "no-store",
     });
 
-    const data = await response.json().catch(() => null);
+    const data = await readJsonResponse(response);
 
     return NextResponse.json(
-      data || { success: response.ok, message: "Alert marked as read" },
-      { status: response.status }
+      data ?? { success: response.ok, ...(response.ok ? { message: "Alert marked as read" } : { error: "Alert service returned an empty response." }) },
+      { status: response.ok ? 200 : response.status },
     );
   } catch (error: unknown) {
-    const message = error instanceof Error ? error.message : "Unable to mark alert as read";
-    console.error("Mark alert read proxy error:", message);
+    console.error("Mark alert read proxy error:", getErrorMessage(error, "Unknown backend error."));
 
     return NextResponse.json(
       { success: false, error: "Unable to connect to backend alert service" },

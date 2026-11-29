@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import "./globals.css";
+import "@mantine/core/styles.css";
+import { ColorSchemeScript, mantineHtmlProps } from "@mantine/core";
+import Providers from "./providers";
 
 export const metadata: Metadata = {
-  title: "Aegis - DIRF Gateway",
+  title: "AEGIS",
   description: "Digital Identity Rights Framework Gateway",
 };
 
@@ -12,14 +14,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className="h-full antialiased">
+    <html lang="en" {...mantineHtmlProps}>
       <head>
-        <link
-          rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
-        />
+        <ColorSchemeScript defaultColorScheme="light" />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body>
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }
