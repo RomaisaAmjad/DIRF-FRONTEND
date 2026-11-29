@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 import { recordAuditAndMutation, setLatestServerPermissions, getLatestServerPermissions } from "../_lib/auditStore";
 
-const BACKEND_URL = process.env.DIRF_BACKEND_URL || "http://localhost:5000";
+const BACKEND_URL =
+  process.env.BACKEND_URL ||
+  process.env.DIRF_BACKEND_URL ||
+  "http://127.0.0.1:5000";
 const API_KEY = process.env.DIRF_API_KEY || "key-1787789651067";
 const API_SECRET = process.env.DIRF_API_SECRET || "verification-secret";
 
@@ -19,10 +22,9 @@ export async function POST(request: NextRequest) {
       expiresAt: requestedExpiresAt,
     } = body;
 
-    // Use requested subjectId or a standard demo subject UUID
     const subjectId =
       requestedSubjectId ||
-      "777685de-0e53-4af4-877c-5c755def7c39"; // Enrolled demo subject with voice embeddings
+      "777685de-0e53-4af4-877c-5c755def7c39";
 
     // Use requested expiry or default to 1 year
     const expiresAt = requestedExpiresAt || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
@@ -54,7 +56,7 @@ export async function POST(request: NextRequest) {
         console.warn(`[API Proxy] Backend /api/consent responded with ${response.status}: ${errText}`);
       }
     } catch (fetchErr: any) {
-      console.warn("[API Proxy] Backend is not reachable, using resilient Aegis local gateway fallback:", fetchErr.message);
+      console.warn(`[API Proxy] Backend unreachable at ${BACKEND_URL}, using resilient Aegis local gateway fallback: ${fetchErr.message}`);
     }
 
     // 2. If backend responded successfully, return that record
@@ -66,13 +68,12 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    // 3. Fallback: Generate real cryptographic JWT & JTI metadata so the demo never crashes
+    // 3. Fallback: Generate cryptographic JWT & JTI metadata clearly identified as local fallback
     const consentId = crypto.randomUUID();
     const jti = crypto.randomUUID();
     const now = new Date().toISOString();
     const expiryDate = expiresAt;
 
-    // Create a deterministic signed-style JWT token for non-repudiation display
     const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
     const payload = Buffer.from(
       JSON.stringify({

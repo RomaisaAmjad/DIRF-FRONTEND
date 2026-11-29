@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
 
-const BACKEND_URL = process.env.DIRF_BACKEND_URL || "http://localhost:5000";
+const BACKEND_URL =
+  process.env.BACKEND_URL ||
+  process.env.DIRF_BACKEND_URL ||
+  "http://127.0.0.1:5000";
 const API_KEY = process.env.DIRF_API_KEY || "key-1787789651067";
 const API_SECRET = process.env.DIRF_API_SECRET || "verification-secret";
 
@@ -24,7 +27,6 @@ export async function POST(request: NextRequest) {
     backendFormData.append("isCommercial", String(isCommercial));
 
     let backendData: any = null;
-    let backendStatus = 500;
 
     try {
       const response = await fetch(`${BACKEND_URL}/api/clone-detection/verify`, {
@@ -36,7 +38,6 @@ export async function POST(request: NextRequest) {
         body: backendFormData,
       });
 
-      backendStatus = response.status;
       backendData = await response.json().catch(() => ({}));
 
       // If backend responded with valid decision, return it directly
@@ -44,16 +45,15 @@ export async function POST(request: NextRequest) {
         return NextResponse.json(backendData, { status: 200 });
       }
     } catch (err: any) {
-      console.warn("[Clone Detection Proxy] Backend connection failed, using fallback gatekeeper:", err.message);
+      console.warn(`[Clone Detection Proxy] Backend connection failed at ${BACKEND_URL}, using fallback gatekeeper:`, err.message);
     }
 
-    // Fallback if backend or SpeechBrain Python service is offline
+    // Fallback if backend service is offline
     const requestId = crypto.randomUUID();
     const auditHash = "0x" + crypto.randomBytes(32).toString("hex");
     const processedAt = new Date().toISOString();
     const subjectId = requestedSubjectId || "777685de-0e53-4af4-877c-5c755def7c39";
 
-    // Deterministic simulation based on file name or commercial flag
     const fileName = file.name.toLowerCase();
     const isAuthorized = !fileName.includes("unauthorized") && !fileName.includes("imposter");
     const similarity = isAuthorized ? 0.942 : 0.914;

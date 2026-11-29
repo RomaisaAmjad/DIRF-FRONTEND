@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 
+const BACKEND_URL =
+  process.env.BACKEND_URL ||
+  process.env.DIRF_BACKEND_URL ||
+  "http://127.0.0.1:5000";
+const API_KEY = process.env.DIRF_API_KEY || "key-1787789651067";
+const API_SECRET = process.env.DIRF_API_SECRET || "verification-secret";
+
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json().catch(() => null);
@@ -12,13 +19,13 @@ export async function POST(request: NextRequest) {
     }
 
     const response = await fetch(
-      `${process.env.DIRF_BACKEND_URL}/api/training/authorize`,
+      `${BACKEND_URL}/api/training/authorize`,
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-api-key": process.env.DIRF_API_KEY || "",
-          "x-api-secret": process.env.DIRF_API_SECRET || "",
+          "x-api-key": API_KEY,
+          "x-api-secret": API_SECRET,
         },
         body: JSON.stringify({ subjectId: body.subjectId }),
       }
@@ -30,11 +37,12 @@ export async function POST(request: NextRequest) {
       status: response.status,
     });
   } catch (error) {
-    console.error("Training authorization proxy error:", error);
+    const message = error instanceof Error ? error.message : "Unable to connect to DIRF backend";
+    console.warn(`[Training Authorization Proxy] Backend unreachable at ${BACKEND_URL}: ${message}`);
 
     return NextResponse.json(
       { error: "Unable to connect to DIRF backend" },
-      { status: 500 }
+      { status: 503 }
     );
   }
 }

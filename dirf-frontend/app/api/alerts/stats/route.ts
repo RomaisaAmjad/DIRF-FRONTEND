@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 
-const BACKEND_URL = process.env.DIRF_BACKEND_URL || "http://localhost:5000";
+const BACKEND_URL =
+  process.env.BACKEND_URL ||
+  process.env.DIRF_BACKEND_URL ||
+  "http://127.0.0.1:5000";
 const DEFAULT_USER_ID = process.env.DEFAULT_USER_ID || "afab7626-3584-4162-9315-c180478b8ec4";
 
 export async function GET(request: NextRequest) {
@@ -21,13 +24,13 @@ export async function GET(request: NextRequest) {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": process.env.DIRF_API_KEY || "",
-        "x-api-secret": process.env.DIRF_API_SECRET || "",
+        "x-api-key": process.env.DIRF_API_KEY || "key-1787789651067",
+        "x-api-secret": process.env.DIRF_API_SECRET || "verification-secret",
         ...(request.headers.get("authorization")
           ? { authorization: request.headers.get("authorization")! }
           : {}),
       },
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(15000),
       cache: "no-store",
     });
 
@@ -47,9 +50,10 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error: unknown) {
-    return NextResponse.json({
-      success: true,
-      data: { total: 0, critical: 0, high: 0, unread: 0 },
-    }, { status: 200 });
+// Graceful fallback: return empty stats when backend unavailable
+return NextResponse.json({
+  success: true,
+  data: { total: 0, critical: 0, high: 0, unread: 0 },
+}, { status: 200 });
   }
 }

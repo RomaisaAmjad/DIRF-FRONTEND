@@ -11,6 +11,8 @@ export type RoyaltyRecord = {
   status: "pending" | "settled" | "paid" | string;
   licenseTag?: string;
   commercialLicense?: string;
+  usageType?: string;
+  rateFormula?: string;
   createdAt?: string;
 };
 
@@ -60,14 +62,16 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
       setLoading(true);
       setError(null);
 
-      const res = await fetch(`/api/royalties?subjectId=${encodeURIComponent(activeSubjectId)}`);
+      const res = await fetch(`/api/royalties?subjectId=${encodeURIComponent(activeSubjectId)}`, {
+        cache: "no-store",
+      });
 
       if (res.status === 404 || res.status === 501 || res.status === 503) {
         const errorData = await res.json().catch(() => ({}));
         setIsBackendAvailable(false);
         setError(
           errorData.error ||
-            "Royalty Ledger API is currently under implementation by the backend team."
+            "Royalty Ledger service is temporarily unavailable. Please verify backend is running on port 5000."
         );
         setRoyaltyData(null);
         return;
@@ -81,7 +85,7 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
       const json = await res.json();
       setIsBackendAvailable(true);
 
-      // Support direct fields or nested data
+      // Support direct fields, royalties array, records array, or nested data
       let pending = 0;
       let settled = 0;
       let tags: string[] = [];
@@ -99,6 +103,8 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
 
       if (Array.isArray(json.records)) {
         recordsList = json.records;
+      } else if (Array.isArray(json.royalties)) {
+        recordsList = json.royalties;
       } else if (Array.isArray(json.data)) {
         recordsList = json.data;
       } else if (json.data && typeof json.data === "object") {
@@ -106,6 +112,7 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
         if (typeof json.data.settledPayouts === "number") settled = json.data.settledPayouts;
         if (Array.isArray(json.data.commercialLicenseTags)) tags = json.data.commercialLicenseTags;
         if (Array.isArray(json.data.records)) recordsList = json.data.records;
+        else if (Array.isArray(json.data.royalties)) recordsList = json.data.royalties;
       }
 
       // If totals were not precalculated by backend, compute from records
@@ -129,6 +136,7 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
           recordsList.forEach((r) => {
             if (r.licenseTag) extractedTags.add(r.licenseTag);
             if (r.commercialLicense) extractedTags.add(r.commercialLicense);
+            if (r.usageType) extractedTags.add(r.usageType);
           });
           tags = Array.from(extractedTags);
         }
@@ -184,7 +192,7 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
           onClick={fetchRoyalties}
           disabled={loading}
           suppressHydrationWarning
-          className="text-xs text-[#4648d4] hover:bg-[#f2f3ff] border border-[#E2E8F0] px-3 py-1.5 rounded-md font-medium flex items-center gap-1 transition-colors disabled:opacity-50"
+          className="text-xs text-[#4648d4] hover:bg-[#f2f3ff] border border-[#E2E8F0] px-3 py-1.5 rounded-md font-medium flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
         >
           <span className="material-symbols-outlined text-[16px]">refresh</span>
           Refresh
@@ -213,7 +221,7 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
             <div>
               <h4 className="text-sm font-semibold text-[#1E293B]">
                 {isBackendAvailable === false
-                  ? "Royalty Backend API Pending"
+                  ? "Royalty Backend API Unavailable"
                   : "Royalty Service Notice"}
               </h4>
               <p className="text-xs text-[#5c5f61] mt-1 max-w-xl leading-relaxed">
@@ -223,13 +231,13 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
                 <span className="text-[11px] font-mono bg-[#E2E8F0] text-[#475569] px-2 py-0.5 rounded">
                   GET /api/royalties?subjectId={activeSubjectId.slice(0, 8)}...
                 </span>
-                <span className="text-[11px] text-[#64748B]">Status: Pending Backend Integration</span>
+                <span className="text-[11px] text-[#64748B]">Status: Reconnecting</span>
               </div>
             </div>
           </div>
           <button
             onClick={fetchRoyalties}
-            className="text-xs bg-white border border-[#E2E8F0] text-[#4648d4] hover:bg-[#f2f3ff] px-4 py-2 rounded font-medium transition-colors shadow-xs shrink-0"
+            className="text-xs bg-white border border-[#E2E8F0] text-[#4648d4] hover:bg-[#f2f3ff] px-4 py-2 rounded font-medium transition-colors shadow-xs shrink-0 cursor-pointer"
           >
             Check Again
           </button>
@@ -301,11 +309,46 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
           </div>
 
           {/* Empty Records State */}
-          {royaltyData.records.length === 0 && (
+          {royaltyData.records.length === 0 ? (
             <div className="py-4 px-4 bg-[#F8F9FC] rounded-lg text-center border border-dashed border-[#E2E8F0]">
               <p className="text-xs text-[#5c5f61]">
                 No transaction records available yet. New commercial activity will appear here automatically.
               </p>
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-[#E2E8F0] rounded-lg">
+              <table className="w-full text-left text-xs text-[#1E293B]">
+                <thead className="bg-[#F8FAFC] border-b border-[#E2E8F0] text-[#64748B] uppercase tracking-wider">
+                  <tr>
+                    <th className="py-2.5 px-4">Usage Type</th>
+                    <th className="py-2.5 px-4">Rate Formula</th>
+                    <th className="py-2.5 px-4">Amount</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E2E8F0]">
+                  {royaltyData.records.map((r) => (
+                    <tr key={r.id} className="hover:bg-[#F8FAFC]">
+                      <td className="py-2.5 px-4 font-medium">{r.usageType || "Commercial Usage"}</td>
+                      <td className="py-2.5 px-4 text-[#64748B]">{r.rateFormula || "Standard"}</td>
+                      <td className="py-2.5 px-4 font-semibold">{formatCurrency(Number(r.amount) || 0)}</td>
+                      <td className="py-2.5 px-4">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                          r.status === "paid" || r.status === "settled"
+                            ? "bg-[#10B981]/10 text-[#10B981]"
+                            : "bg-[#F59E0B]/10 text-[#F59E0B]"
+                        }`}>
+                          {r.status}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-4 text-[#64748B]">
+                        {r.createdAt ? new Date(r.createdAt).toLocaleDateString() : "Recent"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </div>

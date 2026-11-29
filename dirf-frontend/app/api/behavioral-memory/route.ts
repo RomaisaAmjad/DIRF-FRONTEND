@@ -10,25 +10,18 @@ export async function GET(request: NextRequest) {
     const subjectId = searchParams.get("subjectId");
 
     if (!subjectId) {
-      return NextResponse.json(
-        { error: "subjectId query parameter is required" },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "subjectId query parameter is required" }, { status: 400 });
     }
 
     const forwardParams = new URLSearchParams();
     const page = searchParams.get("page");
     const pageSize = searchParams.get("pageSize");
     const driftLevel = searchParams.get("driftLevel");
-
     if (page) forwardParams.set("page", page);
     if (pageSize) forwardParams.set("pageSize", pageSize);
     if (driftLevel) forwardParams.set("driftLevel", driftLevel);
-
     const queryString = forwardParams.toString() ? `?${forwardParams.toString()}` : "";
-    const backendUrl = `${BACKEND_URL}/api/behavioral-memory/${encodeURIComponent(
-      subjectId
-    )}/drift-history${queryString}`;
+    const backendUrl = `${BACKEND_URL}/api/behavioral-memory/${encodeURIComponent(subjectId)}/drift-history${queryString}`;
 
     const response = await fetch(backendUrl, {
       method: "GET",
@@ -39,16 +32,9 @@ export async function GET(request: NextRequest) {
     });
 
     const data = await response.json().catch(() => ({}));
-
-    return NextResponse.json(data, {
-      status: response.status,
-    });
+    return NextResponse.json(data, { status: response.status });
   } catch (error) {
-    console.error("Behavioral memory proxy error:", error);
-
-    return NextResponse.json(
-      { error: "Unable to connect to DIRF backend" },
-      { status: 500 }
-    );
+    console.warn(`[Behavioral Memory Proxy] Backend unreachable at ${BACKEND_URL}:`, error);
+    return NextResponse.json({ error: "Unable to connect to DIRF backend" }, { status: 503 });
   }
 }

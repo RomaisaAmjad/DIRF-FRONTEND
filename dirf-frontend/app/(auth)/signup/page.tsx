@@ -44,7 +44,7 @@ export default function SignupPage() {
       return;
     }
 
-    setIsLoading(true);
+setIsLoading(true);
 
     try {
       const res = await fetch("/api/v1/auth/signup", {
