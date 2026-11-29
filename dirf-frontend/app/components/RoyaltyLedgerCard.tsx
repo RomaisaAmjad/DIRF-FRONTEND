@@ -47,10 +47,15 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
 
   const activeSubjectId = subjectId || userId || urlSubjectId || storeIdNumber || DEFAULT_SUBJECT_ID;
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isBackendAvailable, setIsBackendAvailable] = useState<boolean | null>(null);
   const [royaltyData, setRoyaltyData] = useState<RoyaltyData | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const fetchRoyalties = useCallback(async () => {
     try {
@@ -154,8 +159,10 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
   }, [activeSubjectId]);
 
   useEffect(() => {
-    fetchRoyalties();
-  }, [fetchRoyalties]);
+    if (mounted) {
+      fetchRoyalties();
+    }
+  }, [fetchRoyalties, mounted]);
 
   const formatCurrency = (val: number) => {
     return new Intl.NumberFormat("en-US", {
@@ -184,6 +191,7 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
         <button
           onClick={fetchRoyalties}
           disabled={loading}
+          suppressHydrationWarning
           className="text-xs text-[#4648d4] hover:bg-[#f2f3ff] border border-[#E2E8F0] px-3 py-1.5 rounded-md font-medium flex items-center gap-1 transition-colors disabled:opacity-50 cursor-pointer"
         >
           <span className="material-symbols-outlined text-[16px]">refresh</span>
@@ -192,7 +200,7 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
       </div>
 
       {/* Content */}
-      {loading ? (
+      {!mounted || loading ? (
         /* Loading Skeleton */
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 animate-pulse">
           {[1, 2, 3].map((i) => (

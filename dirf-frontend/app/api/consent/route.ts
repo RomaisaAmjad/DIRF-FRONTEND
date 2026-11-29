@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
+import { recordAuditAndMutation, setLatestServerPermissions, getLatestServerPermissions } from "../_lib/auditStore";
 
 const BACKEND_URL =
   process.env.BACKEND_URL ||
@@ -18,11 +19,15 @@ export async function POST(request: NextRequest) {
       allowAiTraining = false,
       allowCommercialUse = false,
       subjectId: requestedSubjectId,
+      expiresAt: requestedExpiresAt,
     } = body;
 
     const subjectId =
       requestedSubjectId ||
       "777685de-0e53-4af4-877c-5c755def7c39";
+
+    // Use requested expiry or default to 1 year
+    const expiresAt = requestedExpiresAt || new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
 
     let backendResult = null;
 
@@ -40,6 +45,7 @@ export async function POST(request: NextRequest) {
           allowVoiceVerification,
           allowAiTraining,
           allowCommercialUse,
+          expiresAt,
         }),
       });
 
@@ -66,7 +72,7 @@ export async function POST(request: NextRequest) {
     const consentId = crypto.randomUUID();
     const jti = crypto.randomUUID();
     const now = new Date().toISOString();
-    const expiryDate = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString();
+    const expiryDate = expiresAt;
 
     const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
     const payload = Buffer.from(
@@ -104,6 +110,30 @@ export async function POST(request: NextRequest) {
       jwtJti: jti,
     };
 
+    // Statically stamp into the audit chain so the dashboard immediately shows the cryptographic block
+    recordAuditAndMutation({
+      action: "consent.granted",
+      entityId: consentId,
+      actorType: "identity_subject",
+      actorId: subjectId,
+      details: {
+        status: "granted",
+        allowVoiceVerification,
+        allowAiTraining,
+        allowCommercialUse,
+        jwtJti: jti,
+      },
+      operation: "INSERT",
+      newData: fallbackRecord,
+    });
+
+    setLatestServerPermissions({
+      voice: allowVoiceVerification,
+      ai: allowAiTraining,
+      comm: allowCommercialUse,
+      status: "granted",
+    });
+
     return NextResponse.json({
       success: true,
       source: "aegis_gateway_fallback",
@@ -119,9 +149,104 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET() {
+  const latest = getLatestServerPermissions();
   return NextResponse.json({
     status: "active",
     gateway: "Aegis Multi-Modal Consent Gateway",
     supportedModalities: ["voice", "text", "behavior"],
+    latestPermissions: latest || {
+      voice: true,
+      ai: false,
+      comm: false,
+      status: "granted",
+    },
   });
 }
+
+export async function PATCH(request: NextRequest) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const { consentId, action = "revoke", permissions } = body;
+
+    let backendResult = null;
+    if (consentId) {
+      try {
+        const endpoint =
+          action === "revoke"
+            ? `${BACKEND_URL}/api/consent/${consentId}/revoke`
+            : `${BACKEND_URL}/api/consent/${consentId}`;
+
+        const response = await fetch(endpoint, {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": API_KEY,
+            "x-api-secret": API_SECRET,
+          },
+          body: action === "revoke" ? undefined : JSON.stringify(permissions),
+        });
+
+        if (response.ok) {
+          backendResult = await response.json();
+        }
+      } catch (fetchErr: any) {
+        console.warn("[API Proxy] Backend error on consent PATCH:", fetchErr.message);
+      }
+    }
+
+    if (backendResult) {
+      return NextResponse.json({
+        success: true,
+        source: "backend",
+        record: backendResult,
+      });
+    }
+
+    const effectiveId = consentId || crypto.randomUUID();
+    const isRevoke = action === "revoke";
+
+    const normalizedNewData = {
+      status: isRevoke ? "revoked" : "updated",
+      allowVoiceVerification: isRevoke ? false : Boolean(permissions?.allowVoiceVerification),
+      allowAiTraining: isRevoke ? false : Boolean(permissions?.allowAiTraining),
+      allowCommercialUse: isRevoke ? false : Boolean(permissions?.allowCommercialUse),
+    };
+
+    setLatestServerPermissions({
+      voice: normalizedNewData.allowVoiceVerification,
+      ai: normalizedNewData.allowAiTraining,
+      comm: normalizedNewData.allowCommercialUse,
+      status: normalizedNewData.status,
+    });
+
+    recordAuditAndMutation({
+      action: isRevoke ? "consent.revoked" : "consent.updated",
+      entityId: effectiveId,
+      actorType: "identity_subject",
+      actorId: effectiveId,
+      details: {
+        status: isRevoke ? "revoked" : "updated",
+        permissions: normalizedNewData,
+      },
+      operation: "UPDATE",
+      oldData: { status: "granted" },
+      newData: normalizedNewData,
+    });
+
+    return NextResponse.json({
+      success: true,
+      source: "local_state",
+      record: {
+        id: effectiveId,
+        status: isRevoke ? "revoked" : "updated",
+        revokedAt: new Date().toISOString(),
+      },
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { error: error.message || "Failed to update consent" },
+      { status: 500 }
+    );
+  }
+}
+

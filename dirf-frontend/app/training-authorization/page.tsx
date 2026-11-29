@@ -146,7 +146,6 @@ function TrainingAuthorizationContent() {
         <nav className="flex-1 space-y-[2px]">
           {[
             { icon: "dashboard", label: "Dashboard", href: "/dashboard" },
-            { icon: "fingerprint", label: "Identity Registry", href: "/consent" },
             { icon: "warning", label: "Security Alerts", href: "/alerts" },
             { icon: "gavel", label: "Provenance Tags", href: "/ownership-tag" },
             { icon: "fact_check", label: "AI Training Gate", href: "/training-authorization", active: true },

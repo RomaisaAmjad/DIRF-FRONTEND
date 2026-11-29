@@ -10,16 +10,29 @@ export default function SignupPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
 
   const router = useRouter();
   const setUserData = useAppStore((state) => state.setUserData);
   const login = useAppStore((state) => state.login);
 
-  function handleSubmit(e: React.FormEvent) {
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+
+    if (!fullName || !email || !password || !confirmPassword) {
+      setError("Please fill in all fields.");
+      return;
+    }
+
+    if (password.length < 8) {
+      setError("Password must be at least 8 characters long.");
+      return;
+    }
 
     if (password !== confirmPassword) {
       setError("Passwords do not match. Please re-enter.");
@@ -31,9 +44,29 @@ export default function SignupPage() {
       return;
     }
 
-    setUserData({ name: fullName, email });
-    login(fullName, email);
-    router.push("/consent");
+setIsLoading(true);
+
+    try {
+      const res = await fetch("/api/v1/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || data.message || "Failed to create account");
+      }
+      const token = data.token;
+      const subjectId = data.user?.id || "";
+
+      setUserData({ name: fullName, email });
+      login(fullName, email, token, subjectId);
+      router.push("/consent");
+    } catch (err: any) {
+      setError(err.message || "An unexpected error occurred during signup");
+    } finally {
+      setIsLoading(false);
+    }
   }
 
   const logoUrl =
@@ -43,7 +76,6 @@ export default function SignupPage() {
     <div className="min-h-screen flex w-full bg-[#FAF8FF] font-sans antialiased text-[#1E293B]">
       {/* Left Side: Branding with Animated Fingerprint Background */}
       <div className="hidden lg:flex lg:flex-1 lg:flex-col lg:justify-between bg-surface-container-low px-12 xl:px-16 py-12 border-r border-border-subtle relative overflow-hidden">
-        
         {/* ===== ANIMATED FINGERPRINT BACKGROUND ===== */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           {/* Base gradient */}
@@ -106,7 +138,7 @@ export default function SignupPage() {
         </div>
 
         <div className="w-full max-w-sm sm:max-w-md">
-          <div className="mb-6">
+          <div className="mb-6 text-center">
             <h2 className="text-2xl sm:text-3xl font-bold text-on-surface tracking-tight">
               Create Your Account
             </h2>
@@ -172,13 +204,23 @@ export default function SignupPage() {
                 </div>
                 <input
                   id="password"
-                  type="password"
-                  placeholder="••••••••"
+                  type={showPassword ? "text" : "password"}
+                  placeholder="•••••••• (min. 8 characters)"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-2.5 border border-border-subtle rounded-md bg-surface-container-lowest text-on-surface text-sm placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200"
+                  className="block w-full pl-10 pr-10 py-2.5 border border-border-subtle rounded-md bg-surface-container-lowest text-on-surface text-sm placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-text-muted hover:text-on-surface cursor-pointer focus:outline-none"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  <span className="material-symbols-outlined text-[20px]">
+                    {showPassword ? "visibility_off" : "visibility"}
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -192,13 +234,23 @@ export default function SignupPage() {
                 </div>
                 <input
                   id="confirm-password"
-                  type="password"
+                  type={showConfirmPassword ? "text" : "password"}
                   placeholder="••••••••"
                   required
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="block w-full pl-10 pr-3 py-2.5 border border-border-subtle rounded-md bg-surface-container-lowest text-on-surface text-sm placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200"
+                  className="block w-full pl-10 pr-10 py-2.5 border border-border-subtle rounded-md bg-surface-container-lowest text-on-surface text-sm placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all duration-200"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-text-muted hover:text-on-surface cursor-pointer focus:outline-none"
+                  aria-label={showConfirmPassword ? "Hide password" : "Show password"}
+                >
+                  <span className="material-symbols-outlined text-[20px]">
+                    {showConfirmPassword ? "visibility_off" : "visibility"}
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -213,16 +265,17 @@ export default function SignupPage() {
               />
               <label htmlFor="terms" className="ml-2 block text-xs text-secondary leading-relaxed cursor-pointer select-none">
                 I agree to the{" "}
-                <a href="#" className="font-medium text-primary hover:text-primary-container transition-colors">Terms</a> and{" "}
-                <a href="#" className="font-medium text-primary hover:text-primary-container transition-colors">Privacy Policy</a>
+                <span className="font-medium text-primary hover:underline">Terms</span> and{" "}
+                <span className="font-medium text-primary hover:underline">Privacy Policy</span>
               </label>
             </div>
 
             <button
               type="submit"
-              className="w-full flex justify-center items-center py-3 px-4 border border-transparent rounded-md shadow-sm font-medium text-sm text-on-primary bg-primary hover:bg-primary-container focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary transition-colors duration-200 cursor-pointer"
+              disabled={isLoading}
+              className="w-full flex justify-center items-center py-3 px-4 border border-transparent rounded-md shadow-sm font-medium text-sm text-on-primary bg-primary hover:bg-primary-container focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-primary transition-colors duration-200 cursor-pointer disabled:opacity-60"
             >
-              Create Account
+              {isLoading ? "Creating Account..." : "Create Account"}
             </button>
           </form>
 

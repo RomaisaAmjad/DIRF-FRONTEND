@@ -74,7 +74,7 @@ function BehavioralMemoryContent() {
       setData(json);
     } catch (err) {
       setData(null);
-      setError(err instanceof Error ? err.message : "Unable to connect to DIRF backend.");
+      setError(err instanceof Error ? err.message : "Unable to connect to Aegis backend.");
     } finally {
       setLoading(false);
     }
@@ -150,7 +150,7 @@ function BehavioralMemoryContent() {
         <div className="px-4 mb-6 flex items-center justify-center">
           <img
             src={logoUrl}
-            alt="DIRF Gateway Logo"
+            alt="Aegis Gateway Logo"
             className="h-12 w-auto object-contain"
           />
         </div>
