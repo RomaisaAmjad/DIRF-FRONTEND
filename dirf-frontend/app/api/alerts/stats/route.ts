@@ -4,12 +4,11 @@ const BACKEND_URL =
   process.env.BACKEND_URL ||
   process.env.DIRF_BACKEND_URL ||
   "http://127.0.0.1:5000";
-const DEFAULT_USER_ID = process.env.DEFAULT_USER_ID || "afab7626-3584-4162-9315-c180478b8ec4";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId") || DEFAULT_USER_ID;
+    const userId = searchParams.get("userId");
 
     if (!userId) {
       return NextResponse.json(
@@ -37,10 +36,10 @@ export async function GET(request: NextRequest) {
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      return NextResponse.json({
-        success: true,
-        data: { total: 0, critical: 0, high: 0, unread: 0 },
-      }, { status: 200 });
+      return NextResponse.json(data || {
+        success: false,
+        error: "Unable to load alert statistics from the backend",
+      }, { status: response.status });
     }
 
     return NextResponse.json(data, {
@@ -49,11 +48,10 @@ export async function GET(request: NextRequest) {
         "Cache-Control": "no-store, no-cache, must-revalidate",
       },
     });
-  } catch (error: unknown) {
-// Graceful fallback: return empty stats when backend unavailable
-return NextResponse.json({
-  success: true,
-  data: { total: 0, critical: 0, high: 0, unread: 0 },
-}, { status: 200 });
+  } catch {
+    return NextResponse.json(
+      { success: false, error: "Unable to connect to the backend alert service" },
+      { status: 503 }
+    );
   }
 }

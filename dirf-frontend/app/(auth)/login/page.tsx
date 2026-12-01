@@ -39,11 +39,10 @@ export default function LoginPage() {
         throw new Error(data.error || data.message || "Invalid email or password");
       }
       const token = data.token;
-      const subjectId = data.user?.id || "";
       const username = email.split("@")[0] || "User";
 
       setUserData({ name: username, email });
-      login(username, email, token, subjectId);
+      login(username, email, token);
       router.push("/consent");
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred");

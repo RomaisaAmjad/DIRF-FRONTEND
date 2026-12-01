@@ -27,27 +27,14 @@ type RawBackendAlert = {
   created_at?: string;
 };
 
-const DEFAULT_USER_ID = "afab7626-3584-4162-9315-c180478b8ec4";
-
 export default function SecurityAlertsPage() {
   const router = useRouter();
-  const storeIdNumber = useAppStore((state) => state.idNumber);
   const storeSubjectId = useAppStore((state) => state.subjectId);
+  const token = useAppStore((state) => state.token);
   const consentRecord = useAppStore((state) => state.consentRecord);
+  const setSubjectId = useAppStore((state) => state.setSubjectId);
 
-  // Allow URL query parameter ?userId= or ?subjectId= to override store / default
-  const [urlUserId, setUrlUserId] = useState<string | null>(null);
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const qUser = params.get("userId") || params.get("subjectId");
-      if (qUser) {
-        setUrlUserId(qUser);
-      }
-    }
-  }, []);
-
-  const activeUserId = urlUserId || storeSubjectId || consentRecord?.subjectId || storeIdNumber || DEFAULT_USER_ID;
+  const activeUserId = storeSubjectId || consentRecord?.subjectId || "";
 
   const [alerts, setAlerts] = useState<AlertRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -58,10 +45,43 @@ export default function SecurityAlertsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (activeUserId) return;
+
+    let cancelled = false;
+    async function resolveSubject() {
+      try {
+        const activeToken = token || localStorage.getItem("accessToken");
+        if (!activeToken) throw new Error("Please sign in to load your alerts.");
+        const response = await fetch("/api/consent", {
+          headers: { Authorization: `Bearer ${activeToken}` },
+          cache: "no-store",
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Unable to resolve your voice subject.");
+        if (!data.subjectId) throw new Error("No voice enrollment is registered for this account.");
+        if (!cancelled) setSubjectId(data.subjectId);
+      } catch (err) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "Unable to resolve your voice subject.");
+      }
+    }
+
+    resolveSubject();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeUserId, token, setSubjectId]);
+
   const fetchAlerts = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
+
+      if (!activeUserId) {
+        setAlerts([]);
+        setLoading(false);
+        return;
+      }
 
       const res = await fetch(`/api/alerts?userId=${encodeURIComponent(activeUserId)}`);
 

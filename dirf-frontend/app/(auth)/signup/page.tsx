@@ -57,10 +57,9 @@ setIsLoading(true);
         throw new Error(data.error || data.message || "Failed to create account");
       }
       const token = data.token;
-      const subjectId = data.user?.id || "";
 
       setUserData({ name: fullName, email });
-      login(fullName, email, token, subjectId);
+      login(fullName, email, token);
       router.push("/consent");
     } catch (err: any) {
       setError(err.message || "An unexpected error occurred during signup");

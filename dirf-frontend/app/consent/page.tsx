@@ -2,7 +2,44 @@
 
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useAppStore } from "@/app/store/useAppStore";
+import { useAppStore, type ConsentRecordInfo } from "@/app/store/useAppStore";
+
+function audioBufferToWav(audioBuffer: AudioBuffer): Blob {
+  const frameCount = audioBuffer.length;
+  const wavBuffer = new ArrayBuffer(44 + frameCount * 2);
+  const view = new DataView(wavBuffer);
+  const channels = Array.from({ length: audioBuffer.numberOfChannels }, (_, index) =>
+    audioBuffer.getChannelData(index)
+  );
+
+  const writeText = (offset: number, value: string) => {
+    for (let index = 0; index < value.length; index += 1) {
+      view.setUint8(offset + index, value.charCodeAt(index));
+    }
+  };
+
+  writeText(0, "RIFF");
+  view.setUint32(4, 36 + frameCount * 2, true);
+  writeText(8, "WAVE");
+  writeText(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, audioBuffer.sampleRate, true);
+  view.setUint32(28, audioBuffer.sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, "data");
+  view.setUint32(40, frameCount * 2, true);
+
+  for (let frame = 0; frame < frameCount; frame += 1) {
+    const monoSample = channels.reduce((sum, channel) => sum + channel[frame], 0) / channels.length;
+    const sample = Math.max(-1, Math.min(1, monoSample));
+    view.setInt16(44 + frame * 2, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+  }
+
+  return new Blob([wavBuffer], { type: "audio/wav" });
+}
 
 export default function ConsentPage() {
   const [step, setStep] = useState(1);
@@ -14,7 +51,6 @@ export default function ConsentPage() {
     setUserData,
     setSubjectId,
     setConsentRecord,
-    consentRecord,
     userName: storeUserName,
     userEmail: storeUserEmail,
     token,
@@ -43,14 +79,16 @@ export default function ConsentPage() {
   const [allowCommercialUse, setAllowCommercialUse] = useState(true);
   const [consentDurationDays, setConsentDurationDays] = useState(365);
   const [voiceFileName, setVoiceFileName] = useState<string | null>(null);
+  const [voiceFile, setVoiceFile] = useState<File | null>(null);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [audioError, setAudioError] = useState("");
   const [isRecording, setIsRecording] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
 
   // Submission State
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [createdConsent, setCreatedConsent] = useState<any>(null);
+  const [createdConsent, setCreatedConsent] = useState<ConsentRecordInfo | null>(null);
 
   const nextStep = () => {
     if (step < 4) setStep(step + 1);
@@ -58,14 +96,6 @@ export default function ConsentPage() {
 
   const prevStep = () => {
     if (step > 1) setStep(step - 1);
-  };
-
-  const handleSimulateRecord = () => {
-    setIsRecording(true);
-    setTimeout(() => {
-      setIsRecording(false);
-      setVoiceFileName("recorded_biometric_sample.wav");
-    }, 1500);
   };
 
   const handleToggleRecord = async () => {
@@ -83,18 +113,35 @@ export default function ConsentPage() {
         mediaRecorder.ondataavailable = (e) => {
           if (e.data.size > 0) chunks.push(e.data);
         };
-        mediaRecorder.onstop = () => {
-          const blob = new Blob(chunks, { type: "audio/wav" });
-          const generatedName = `live_recording_${Date.now()}.wav`;
-          setVoiceFileName(generatedName);
-          setAudioUrl(URL.createObjectURL(blob));
+        mediaRecorder.onstop = async () => {
           stream.getTracks().forEach((track) => track.stop());
+          setIsRecording(false);
+          try {
+            const recordedBlob = new Blob(chunks, { type: mediaRecorder.mimeType || "audio/webm" });
+            const audioContext = new AudioContext();
+            try {
+              const decoded = await audioContext.decodeAudioData(await recordedBlob.arrayBuffer());
+              const generatedName = `voice-recording-${Date.now()}.wav`;
+              const file = new File([audioBufferToWav(decoded)], generatedName, { type: "audio/wav" });
+              setVoiceFile(file);
+              setVoiceFileName(file.name);
+              setAudioError("");
+              setAudioUrl(URL.createObjectURL(file));
+            } finally {
+              await audioContext.close();
+            }
+          } catch {
+            setVoiceFile(null);
+            setVoiceFileName(null);
+            setAudioUrl(null);
+            setAudioError("The recording could not be converted to WAV. Please try again or upload a WAV/MP3 file.");
+          }
         };
         mediaRecorder.start();
         setIsRecording(true);
       } catch (err) {
-        console.warn("Microphone not available, using fallback simulation:", err);
-        handleSimulateRecord();
+        console.error("Microphone recording failed:", err);
+        setAudioError("Microphone access is unavailable. Please allow microphone access or upload an audio file.");
       }
     }
   };
@@ -102,8 +149,28 @@ export default function ConsentPage() {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
-      setVoiceFileName(file.name);
-      setAudioUrl(URL.createObjectURL(file));
+      const extension = file.name.split(".").pop()?.toLowerCase();
+      const supportedTypes: Record<string, string> = {
+        wav: "audio/wav",
+        mp3: "audio/mpeg",
+        flac: "audio/flac",
+        ogg: "audio/ogg",
+      };
+      if (!extension || !supportedTypes[extension] || file.size > 25 * 1024 * 1024) {
+        setVoiceFile(null);
+        setVoiceFileName(null);
+        setAudioUrl(null);
+        setAudioError("Choose a WAV, MP3, FLAC, or OGG audio file no larger than 25 MB.");
+        return;
+      }
+
+      const normalizedFile = file.type
+        ? file
+        : new File([file], file.name, { type: supportedTypes[extension] });
+      setVoiceFile(normalizedFile);
+      setVoiceFileName(normalizedFile.name);
+      setAudioError("");
+      setAudioUrl(URL.createObjectURL(normalizedFile));
     }
   };
 
@@ -113,31 +180,35 @@ export default function ConsentPage() {
 
     try {
       const activeToken = token || (typeof window !== "undefined" ? localStorage.getItem("accessToken") : null);
-      const activeSubjectId = useAppStore.getState().subjectId || (typeof window !== "undefined" ? localStorage.getItem("subjectId") : null);
-
-      if (!activeSubjectId) {
-        throw new Error("Unable to determine subject ID. Please sign in again.");
+      if (!activeToken) {
+        throw new Error("Please sign in again before granting consent.");
+      }
+      if (!voiceFile) {
+        throw new Error("Record or select an audio file before granting consent.");
       }
 
-      const response = await fetch("/api/consent", {
+      const formData = new FormData();
+      formData.append("file", voiceFile);
+      formData.append("allowVoiceVerification", String(allowVoiceVerification));
+      formData.append("allowAiTraining", String(allowAiTraining));
+      formData.append("allowCommercialUse", String(allowCommercialUse));
+      formData.append(
+        "expiresAt",
+        new Date(Date.now() + consentDurationDays * 24 * 60 * 60 * 1000).toISOString()
+      );
+
+      const response = await fetch("/api/consent/enroll", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+          Authorization: `Bearer ${activeToken}`,
         },
-        body: JSON.stringify({
-          subjectId: activeSubjectId,
-          allowVoiceVerification,
-          allowAiTraining,
-          allowCommercialUse,
-          expiresAt: new Date(Date.now() + consentDurationDays * 24 * 60 * 60 * 1000).toISOString(),
-        }),
+        body: formData,
       });
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.error || "Failed to record consent on gateway");
+        throw new Error(data.error || data.message || "Voice enrollment and consent failed.");
       }
 
       const record = data.record || data;
@@ -150,16 +221,16 @@ export default function ConsentPage() {
         aiTraining: allowAiTraining,
         commercialUse: allowCommercialUse,
       });
-      if (record.subjectId) {
-        setSubjectId(record.subjectId);
+      if (data.subjectId || record.subjectId) {
+        setSubjectId(data.subjectId || record.subjectId);
       }
       setConsentRecord(record);
 
       // Move to Step 4
       setStep(4);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Consent confirmation failed:", err);
-      setSubmitError(err.message || "Failed to register consent. Please try again.");
+      setSubmitError(err instanceof Error ? err.message : "Voice enrollment and consent failed.");
     } finally {
       setIsSubmitting(false);
     }
@@ -339,10 +410,10 @@ export default function ConsentPage() {
                     <span className="flex items-center justify-center w-6 h-6 rounded-full bg-[#eaebfd] text-[#4648d4] shrink-0">
                       <span className="material-symbols-outlined text-[14px]">upload_file</span>
                     </span>
-                    Upload Voice File (.wav, .mp3)
+                    Upload Voice File (.wav, .mp3, .flac, .ogg)
                     <input
                       type="file"
-                      accept="audio/*"
+                      accept=".wav,.mp3,.flac,.ogg,audio/wav,audio/mpeg,audio/flac,audio/ogg"
                       className="hidden"
                       onChange={handleFileUpload}
                     />
@@ -356,11 +427,16 @@ export default function ConsentPage() {
                   )}
                 </div>
 
+                <p className="mt-2 text-xs text-[#64748B]">
+                  The audio is processed to create your voiceprint and is not saved; only the 192 voiceprint numbers and consent record are stored.
+                </p>
+                {audioError && <p className="mt-2 text-sm text-red-600">{audioError}</p>}
+
                 {audioUrl && (
                   <div className="mt-3 p-3 bg-white border border-emerald-200 rounded-lg">
                     <p className="text-xs font-semibold text-emerald-800 mb-1 flex items-center gap-1">
                       <span className="material-symbols-outlined text-[16px]">volume_up</span>
-                      Audio Loaded & Verified: Hit play to preview your enrolled voice:
+                      Audio ready: Play it back to check your voice recording:
                     </p>
                     <audio controls src={audioUrl} className="w-full h-8 mt-1" />
                   </div>
@@ -662,7 +738,7 @@ export default function ConsentPage() {
                       Signing Cryptographic Consent...
                     </>
                   ) : (
-                    <>Confirm & Sign Permission →</>
+                    <>Confirm & Grant Consent →</>
                   )}
                 </button>
               </div>
@@ -688,10 +764,10 @@ export default function ConsentPage() {
 
               <div>
                 <h1 className="text-2xl font-bold text-[#1E293B]">
-                  Permission Cryptographically Anchored!
+                  Voiceprint and consent saved successfully
                 </h1>
                 <p className="text-sm text-[#64748B] max-w-md mx-auto mt-1">
-                  Your identity policy is actively enforced across Aegis. Any unauthorized third-party (App B) clone attempt will now trigger instant alert dispatch.
+                  Your audio was processed into a voiceprint, and the raw audio was not saved.
                 </p>
               </div>
 
@@ -710,7 +786,7 @@ export default function ConsentPage() {
                 <div>
                   <span className="text-xs text-[#64748B] block">Subject ID:</span>
                   <span className="text-xs font-mono font-bold text-slate-800 bg-white px-2 py-1 rounded border border-slate-200 block truncate">
-                    {createdConsent?.subjectId || "777685de-0e53-4af4-877c-5c755def7c39"}
+                    {createdConsent?.subjectId || "Unavailable"}
                   </span>
                 </div>
 

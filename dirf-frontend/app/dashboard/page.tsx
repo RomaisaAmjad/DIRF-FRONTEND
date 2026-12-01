@@ -9,8 +9,6 @@ import AppBSandboxModal from "../components/AppBSandboxModal";
 import ManagePermissionsModal from "../components/ManagePermissionsModal";
 import { useAppStore } from "../store/useAppStore";
 
-const DEFAULT_USER_ID = "afab7626-3584-4162-9315-c180478b8ec4";
-
 type StatsData = {
   identityStatus: string;
   isIdentityProtected: boolean;
@@ -20,27 +18,17 @@ type StatsData = {
 };
 
 export default function DashboardPage() {
-  const storeIdNumber = useAppStore((state) => state.idNumber);
   const storeSubjectId = useAppStore((state) => state.subjectId);
+  const token = useAppStore((state) => state.token);
   const voiceVerification = useAppStore((state) => state.permissions.voiceVerification);
   const aiTraining = useAppStore((state) => state.permissions.aiTraining);
   const commercialUse = useAppStore((state) => state.permissions.commercialUse);
   const consentRecord = useAppStore((state) => state.consentRecord);
   const setStorePermissions = useAppStore((state) => state.setPermissions);
+  const setSubjectId = useAppStore((state) => state.setSubjectId);
   const setConsentRecord = useAppStore((state) => state.setConsentRecord);
 
-  // Allow URL query parameter ?userId= or ?subjectId= to override store / default
-  const [urlUserId, setUrlUserId] = useState<string | null>(null);
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const qUser = params.get("userId") || params.get("subjectId");
-      if (qUser) setUrlUserId(qUser);
-    }
-  }, []);
-
-  // Priority: URL param > IdentitySubject ID from store/consent > User ID > default
-  const activeUserId = urlUserId || storeSubjectId || consentRecord?.subjectId || storeIdNumber || DEFAULT_USER_ID;
+  const activeUserId = storeSubjectId || consentRecord?.subjectId || "";
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isSandboxOpen, setIsSandboxOpen] = useState(false);
@@ -60,24 +48,28 @@ export default function DashboardPage() {
   useEffect(() => {
     async function syncPermissionsFromServer() {
       try {
-        const res = await fetch("/api/consent");
+        const activeToken = token || localStorage.getItem("accessToken");
+        if (!activeToken) return;
+        const res = await fetch("/api/consent", {
+          headers: { Authorization: `Bearer ${activeToken}` },
+          cache: "no-store",
+        });
         if (res.ok) {
           const data = await res.json();
+          if (data.subjectId) setSubjectId(data.subjectId);
+          if (data.record !== undefined) setConsentRecord(data.record);
           if (data?.latestPermissions) {
             setStorePermissions({
               voiceVerification: Boolean(data.latestPermissions.voice),
               aiTraining: Boolean(data.latestPermissions.ai),
               commercialUse: Boolean(data.latestPermissions.comm),
             });
-            if (consentRecord) {
-              setConsentRecord({
-                ...consentRecord,
-                status: data.latestPermissions.status || "granted",
-                allowVoiceVerification: Boolean(data.latestPermissions.voice),
-                allowAiTraining: Boolean(data.latestPermissions.ai),
-                allowCommercialUse: Boolean(data.latestPermissions.comm),
-              });
-            }
+          } else {
+            setStorePermissions({
+              voiceVerification: false,
+              aiTraining: false,
+              commercialUse: false,
+            });
           }
         }
       } catch (err) {
@@ -85,7 +77,7 @@ export default function DashboardPage() {
       }
     }
     syncPermissionsFromServer();
-  }, []);
+  }, [token, setSubjectId, setStorePermissions, setConsentRecord]);
 
   const fetchDashboardStats = useCallback(async () => {
     try {
@@ -98,19 +90,21 @@ export default function DashboardPage() {
 
       // Fetch alert stats
       let pendingAlerts = 0;
-      try {
-        const alertStatsRes = await fetch(
-          `/api/alerts/stats?userId=${encodeURIComponent(activeUserId)}`,
-          { cache: "no-store" }
-        );
-        if (alertStatsRes.ok) {
-          const json = await alertStatsRes.json();
-          if (json?.success && json?.data) {
-            pendingAlerts = Number(json.data.unread) || 0;
+      if (activeUserId) {
+        try {
+          const alertStatsRes = await fetch(
+            `/api/alerts/stats?userId=${encodeURIComponent(activeUserId)}`,
+            { cache: "no-store" }
+          );
+          if (alertStatsRes.ok) {
+            const json = await alertStatsRes.json();
+            if (json?.success && json?.data) {
+              pendingAlerts = Number(json.data.unread) || 0;
+            }
           }
+        } catch (e) {
+          console.error("Failed to fetch alert stats", e);
         }
-      } catch (e) {
-        console.error("Failed to fetch alert stats", e);
       }
       setUnreadAlertsCount(pendingAlerts);
 

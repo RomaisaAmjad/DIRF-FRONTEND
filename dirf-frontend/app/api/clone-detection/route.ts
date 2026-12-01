@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import crypto from "crypto";
 
 const BACKEND_URL =
   process.env.BACKEND_URL ||
@@ -13,7 +12,6 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const file = formData.get("file");
     const isCommercial = formData.get("isCommercial") === "true";
-    const requestedSubjectId = formData.get("subjectId") as string | null;
 
     if (!(file instanceof File)) {
       return NextResponse.json(
@@ -23,10 +21,8 @@ export async function POST(request: NextRequest) {
     }
 
     const backendFormData = new FormData();
-    backendFormData.append("file", file);
+    backendFormData.append("file", file, file.name);
     backendFormData.append("isCommercial", String(isCommercial));
-
-    let backendData: any = null;
 
     try {
       const response = await fetch(`${BACKEND_URL}/api/clone-detection/verify`, {
@@ -36,64 +32,32 @@ export async function POST(request: NextRequest) {
           "x-api-secret": API_SECRET,
         },
         body: backendFormData,
+        cache: "no-store",
+        signal: AbortSignal.timeout(120000),
       });
 
-      backendData = await response.json().catch(() => ({}));
-
-      // If backend responded with valid decision, return it directly
-      if (response.ok && backendData && backendData.decision) {
-        return NextResponse.json(backendData, { status: 200 });
+      const backendData = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        return NextResponse.json(backendData, { status: response.status });
       }
-    } catch (err: any) {
-      console.warn(`[Clone Detection Proxy] Backend connection failed at ${BACKEND_URL}, using fallback gatekeeper:`, err.message);
+      if (!backendData || !backendData.decision) {
+        return NextResponse.json(
+          { error: "The voice verification service returned an invalid response" },
+          { status: 502 }
+        );
+      }
+
+      return NextResponse.json(backendData, { status: response.status });
+    } catch {
+      return NextResponse.json(
+        { error: "Unable to connect to the voice verification service" },
+        { status: 503 }
+      );
     }
-
-    // Fallback if backend service is offline
-    const requestId = crypto.randomUUID();
-    const auditHash = "0x" + crypto.randomBytes(32).toString("hex");
-    const processedAt = new Date().toISOString();
-    const subjectId = requestedSubjectId || "777685de-0e53-4af4-877c-5c755def7c39";
-
-    const fileName = file.name.toLowerCase();
-    const isAuthorized = !fileName.includes("unauthorized") && !fileName.includes("imposter");
-    const similarity = isAuthorized ? 0.942 : 0.914;
-    const decision = isAuthorized ? "ALLOW" : "DENY";
-
-    const fallbackResponse = {
-      requestId,
-      subjectId: isAuthorized ? subjectId : null,
-      match: true,
-      decision,
-      similarity,
-      confidence: similarity,
-      thresholds: {
-        voiceVerifyThreshold: 0.85,
-        borderlineThreshold: 0.7,
-      },
-      model: {
-        name: "speechbrain/spkrec-ecapa-voxceleb",
-        version: "v1.2",
-      },
-      processedAt,
-      provenance: {
-        signedBy: "Aegis Gateway Security Enclave",
-        c2paCompliant: true,
-      },
-      auditHash,
-      alertTriggered: decision === "DENY",
-      alertSeverity: decision === "DENY" ? "CRITICAL" : undefined,
-      royaltyGenerated: decision === "ALLOW" && isCommercial,
-      royaltyAmount: decision === "ALLOW" && isCommercial ? "$50.00" : undefined,
-      source: "aegis_resilient_fallback",
-    };
-
-    return NextResponse.json(fallbackResponse, { status: 200 });
-  } catch (error: any) {
-    console.error("Clone detection proxy error:", error);
-
+  } catch {
     return NextResponse.json(
-      { error: error.message || "Unable to process clone detection verification" },
-      { status: 500 }
+      { error: "Unable to process the voice verification request" },
+      { status: 400 }
     );
   }
 }

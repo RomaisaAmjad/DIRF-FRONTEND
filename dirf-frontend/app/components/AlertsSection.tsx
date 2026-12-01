@@ -12,9 +12,6 @@ export type AlertItem = {
   createdAt: string;
 };
 
-// Verified active user with seeded security alerts in PostgreSQL
-const DEFAULT_USER_ID = "afab7626-3584-4162-9315-c180478b8ec4";
-
 type RawAlert = {
   id: string;
   user_id?: string;
@@ -33,24 +30,9 @@ interface AlertsSectionProps {
 }
 
 export default function AlertsSection({ onUnreadCountChange, userId }: AlertsSectionProps) {
-  const storeIdNumber = useAppStore((state) => state.idNumber);
   const storeSubjectId = useAppStore((state) => state.subjectId);
   const consentRecord = useAppStore((state) => state.consentRecord);
-
-  // Allow URL query parameter ?userId= or ?subjectId= to override store / default
-  const [urlUserId, setUrlUserId] = useState<string | null>(null);
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const qUser = params.get("userId") || params.get("subjectId");
-      if (qUser) {
-        setUrlUserId(qUser);
-      }
-    }
-  }, []);
-
-  // Priority: prop > URL param > IdentitySubject ID from store/consent > User ID > default
-  const activeUserId = userId || urlUserId || storeSubjectId || consentRecord?.subjectId || storeIdNumber || DEFAULT_USER_ID;
+  const activeUserId = userId || storeSubjectId || consentRecord?.subjectId || "";
 
   const [alerts, setAlerts] = useState<AlertItem[]>([]);
   const [filter, setFilter] = useState<"all" | "unread">("all");
@@ -71,6 +53,12 @@ export default function AlertsSection({ onUnreadCountChange, userId }: AlertsSec
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
     }
+    if (!activeUserId) {
+      setAlerts([]);
+      setLoading(false);
+      return;
+    }
+
     const controller = new AbortController();
     abortControllerRef.current = controller;
 

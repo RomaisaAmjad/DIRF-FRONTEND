@@ -45,7 +45,7 @@ export const useAppStore = create<AppState>((set) => ({
   token: null,
   consentRecord: null,
   permissions: {
-    voiceVerification: true,
+    voiceVerification: false,
     aiTraining: false,
     commercialUse: false,
   },
@@ -55,11 +55,14 @@ export const useAppStore = create<AppState>((set) => ({
       userName: name,
       userEmail: email ?? "",
       token: token || null,
-      ...(subjectId ? { subjectId } : {}),
+      subjectId: subjectId || "",
+      consentRecord: null,
+      permissions: { voiceVerification: false, aiTraining: false, commercialUse: false },
     });
     if (typeof window !== "undefined") {
       if (token) localStorage.setItem("accessToken", token);
       if (subjectId) localStorage.setItem("subjectId", subjectId);
+      else localStorage.removeItem("subjectId");
     }
   },
   logout: () => {
@@ -75,7 +78,7 @@ export const useAppStore = create<AppState>((set) => ({
       subjectId: "",
       token: null,
       consentRecord: null,
-      permissions: { voiceVerification: true, aiTraining: false, commercialUse: false },
+      permissions: { voiceVerification: false, aiTraining: false, commercialUse: false },
     });
   },
   setUserData: (data) =>
