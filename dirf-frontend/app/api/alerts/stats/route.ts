@@ -1,9 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const BACKEND_URL =
-  process.env.BACKEND_URL ||
-  process.env.DIRF_BACKEND_URL ||
-  "http://127.0.0.1:5000";
+import { getBackendHeaders, getBackendUrl, getErrorMessage, readJsonResponse } from "../../_lib/backend";
 
 export async function GET(request: NextRequest) {
   try {
@@ -17,41 +13,28 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const backendUrl = `${BACKEND_URL}/api/alerts/stats?userId=${encodeURIComponent(userId)}`;
+    const backendUrl = `${getBackendUrl("/api/alerts/stats")}?userId=${encodeURIComponent(userId)}`;
+    const headers = new Headers(getBackendHeaders(true));
+    const authorization = request.headers.get("authorization");
+    if (authorization) headers.set("authorization", authorization);
 
     const response = await fetch(backendUrl, {
       method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": process.env.DIRF_API_KEY || "key-1787789651067",
-        "x-api-secret": process.env.DIRF_API_SECRET || "verification-secret",
-        ...(request.headers.get("authorization")
-          ? { authorization: request.headers.get("authorization")! }
-          : {}),
-      },
-      signal: AbortSignal.timeout(15000),
+      headers,
+      signal: AbortSignal.timeout(6000),
       cache: "no-store",
     });
 
-    const data = await response.json().catch(() => null);
-
-    if (!response.ok) {
-      return NextResponse.json(data || {
-        success: false,
-        error: "Unable to load alert statistics from the backend",
-      }, { status: response.status });
-    }
-
-    return NextResponse.json(data, {
-      status: 200,
+    const data = await readJsonResponse(response);
+    return NextResponse.json(data ?? { success: false, error: "Alert service returned an empty response." }, {
+      status: response.status,
       headers: {
         "Cache-Control": "no-store, no-cache, must-revalidate",
       },
     });
-  } catch {
-    return NextResponse.json(
-      { success: false, error: "Unable to connect to the backend alert service" },
-      { status: 503 }
-    );
+  } catch (error: unknown) {
+    const message = getErrorMessage(error, "Unable to connect to the alert service.");
+    console.error("Alert stats proxy error:", message);
+    return NextResponse.json({ success: false, error: "Unable to connect to the alert service." }, { status: 503 });
   }
 }

@@ -1,380 +1,615 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import AlertsSection from "../components/AlertsSection";
-import RoyaltyLedgerCard from "../components/RoyaltyLedgerCard";
-import AuditLedgerCard from "../components/AuditLedgerCard";
-import AppBSandboxModal from "../components/AppBSandboxModal";
-import ManagePermissionsModal from "../components/ManagePermissionsModal";
-import { useAppStore } from "../store/useAppStore";
+import {
+  Alert,
+  Box,
+  Button,
+  Divider,
+  Group,
+  Paper,
+  Progress,
+  SimpleGrid,
+  Stack,
+  Tabs,
+  Switch,
+  Table,
+  Text,
+  Title,
+} from "@mantine/core";
+import {
+  IconAlertTriangle,
+  IconAlertCircle,
+  IconCheck,
+  IconClock,
+  IconShieldCheck,
+  IconPencil,
+  IconPlus,
+  IconTrash,
+} from "@tabler/icons-react";
+import { useAppStore, type ConsentRecordInfo } from "../store/useAppStore";
+import AppShellLayout from "../components/AppShellLayout";
+import PermissionDrawer from "../components/PermissionDrawer";
 
-type StatsData = {
-  identityStatus: string;
-  isIdentityProtected: boolean;
-  activePermissionsCount: number;
-  pendingAlertsCount: number;
-  auditEvents24h: number;
+type AuditEntry = {
+  id: string | number;
+  action: string;
+  actorType?: string;
+  hash?: string;
+  createdAt: string;
 };
 
-export default function DashboardPage() {
-  const storeSubjectId = useAppStore((state) => state.subjectId);
-  const token = useAppStore((state) => state.token);
-  const voiceVerification = useAppStore((state) => state.permissions.voiceVerification);
-  const aiTraining = useAppStore((state) => state.permissions.aiTraining);
-  const commercialUse = useAppStore((state) => state.permissions.commercialUse);
-  const consentRecord = useAppStore((state) => state.consentRecord);
-  const setStorePermissions = useAppStore((state) => state.setPermissions);
-  const setSubjectId = useAppStore((state) => state.setSubjectId);
-  const setConsentRecord = useAppStore((state) => state.setConsentRecord);
+type MutationEntry = {
+  id: string | number;
+  tableName?: string;
+  recordId?: string;
+  operation?: string;
+  actorType?: string;
+  actorId?: string;
+  oldData?: Record<string, unknown> | null;
+  newData?: Record<string, unknown> | null;
+  createdAt?: string;
+};
 
-  const activeUserId = storeSubjectId || consentRecord?.subjectId || "";
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [isSandboxOpen, setIsSandboxOpen] = useState(false);
-  const [isManageModalOpen, setIsManageModalOpen] = useState(false);
-  const [isRevoking, setIsRevoking] = useState(false);
-  const [statsLoading, setStatsLoading] = useState(true);
-  const [unreadAlertsCount, setUnreadAlertsCount] = useState<number>(0);
-  const [stats, setStats] = useState<StatsData>({
-    identityStatus: "Protected",
-    isIdentityProtected: true,
-    activePermissionsCount: 0,
-    pendingAlertsCount: 0,
-    auditEvents24h: 0,
+function isAuditEntry(value: unknown): value is AuditEntry {
+  if (!isRecord(value)) return false;
+  return (
+    (typeof value.id === "string" || typeof value.id === "number") &&
+    typeof value.action === "string" &&
+    typeof value.createdAt === "string"
+  );
+}
+
+function consentRecordFrom(value: unknown, subjectId: string): ConsentRecordInfo | null {
+  if (!isRecord(value)) return null;
+  return {
+    id: typeof value.id === "string" ? value.id : undefined,
+    subjectId: typeof value.subjectId === "string" ? value.subjectId : subjectId,
+    jwtToken: typeof value.jwtToken === "string" ? value.jwtToken : undefined,
+    jwtJti: typeof value.jwtJti === "string" ? value.jwtJti : undefined,
+    status: typeof value.status === "string" ? value.status : undefined,
+    grantedAt: typeof value.grantedAt === "string" ? value.grantedAt : undefined,
+    expiresAt: typeof value.expiresAt === "string" ? value.expiresAt : undefined,
+    allowVoiceVerification: value.allowVoiceVerification === true,
+    allowAiTraining: value.allowAiTraining === true,
+    allowCommercialUse: value.allowCommercialUse === true,
+  };
+}
+
+function mutationSummary(entry: MutationEntry) {
+  const before = entry.oldData || {};
+  const after = entry.newData || {};
+  const fields = [
+    ["status", "Status"],
+    ["allowVoiceVerification", "Voice"],
+    ["allowAiTraining", "AI"],
+    ["allowCommercialUse", "Commercial"],
+  ] as const;
+  const changes = fields.flatMap(([key, label]) => {
+    if (!(key in before) && !(key in after)) return [];
+    const format = (value: unknown) =>
+      typeof value === "boolean" ? (value ? "ON" : "OFF") : String(value ?? "—");
+    const oldValue = before[key];
+    const newValue = after[key];
+    if (key in before && key in after && oldValue !== newValue) {
+      return [`${label}: ${format(oldValue)} → ${format(newValue)}`];
+    }
+    return [`${label}: ${format(key in after ? newValue : oldValue)}`];
   });
 
-  // Sync state from server on load so modal and KPI cards always reflect latest state
+  if (changes.length) return changes.join(" · ");
+  const snapshot = entry.newData ?? entry.oldData;
+  return snapshot ? JSON.stringify(snapshot).slice(0, 180) : "No snapshot details";
+}
+
+function MetricCard({
+  label,
+  value,
+  description,
+  color = "dark.8",
+}: {
+  label: string;
+  value: string | number;
+  description: React.ReactNode;
+  color?: string;
+}) {
+  return (
+    <Paper p="md" mih={120}>
+      <Text size="xs" fw={600} c="dimmed" mb="xs">{label}</Text>
+      <Title order={2} c={color}>{value}</Title>
+      <Box mt={4} c="dimmed" fz="sm">{description}</Box>
+    </Paper>
+  );
+}
+
+export default function DashboardPage() {
+  const permissions = useAppStore((state) => state.permissions);
+  const consentRecord = useAppStore((state) => state.consentRecord);
+  const subjectId = useAppStore((state) => state.subjectId);
+  const token = useAppStore((state) => state.token);
+  const setPermissions = useAppStore((state) => state.setPermissions);
+  const setConsentRecord = useAppStore((state) => state.setConsentRecord);
+  const setSubjectId = useAppStore((state) => state.setSubjectId);
+  const mutationFetchStarted = useRef(false);
+  const [userIdFromUrl, setUserIdFromUrl] = useState("");
+  const [manageOpen, setManageOpen] = useState(false);
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [overviewError, setOverviewError] = useState("");
+  const [alertCount, setAlertCount] = useState(0);
+  const [auditCount24h, setAuditCount24h] = useState(0);
+  const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
+  const [auditSource, setAuditSource] = useState<"backend" | "local" | null>(null);
+  const [mutationLogs, setMutationLogs] = useState<MutationEntry[]>([]);
+  const [mutationSource, setMutationSource] = useState<"backend" | "local" | null>(null);
+  const [mutationLoading, setMutationLoading] = useState(false);
+  const [mutationError, setMutationError] = useState("");
+  const [ledgerView, setLedgerView] = useState<"chain" | "mutations">("chain");
+  const [chainValid, setChainValid] = useState<boolean | null>(null);
+  const [chainVerificationLoading, setChainVerificationLoading] = useState(false);
+  const [royaltyState, setRoyaltyState] = useState<"idle" | "loading" | "available" | "unavailable">("idle");
+
   useEffect(() => {
-    async function syncPermissionsFromServer() {
-      try {
-        const activeToken = token || localStorage.getItem("accessToken");
-        if (!activeToken) return;
-        const res = await fetch("/api/consent", {
-          headers: { Authorization: `Bearer ${activeToken}` },
-          cache: "no-store",
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams(window.location.search);
+      setUserIdFromUrl(params.get("userId") || params.get("subjectId") || "");
+      const activeToken =
+        token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
+      if (!activeToken) return;
+
+      void fetch("/api/consent", {
+        headers: { Authorization: `Bearer ${activeToken}` },
+        signal: controller.signal,
+        cache: "no-store",
+      })
+        .then(async (response) => {
+          if (!response.ok) {
+            throw new Error(`Consent service returned ${response.status}.`);
+          }
+          const data: unknown = await response.json();
+          if (!isRecord(data)) throw new Error("Consent service returned an invalid response.");
+          if (typeof data.subjectId === "string") setSubjectId(data.subjectId);
+
+          const recordSubjectId =
+            typeof data.subjectId === "string" ? data.subjectId : subjectId;
+          if (data.record === null) {
+            setConsentRecord(null);
+          } else if (data.record !== undefined) {
+            const record = consentRecordFrom(data.record, recordSubjectId);
+            if (record) setConsentRecord(record);
+          }
+
+          const latestPermissions = isRecord(data.latestPermissions) ? data.latestPermissions : {};
+          const nextPermissions = {
+            voiceVerification: latestPermissions.voice === true,
+            aiTraining: latestPermissions.ai === true,
+            commercialUse: latestPermissions.comm === true,
+          };
+          const currentPermissions = useAppStore.getState().permissions;
+          if (
+            currentPermissions.voiceVerification !== nextPermissions.voiceVerification ||
+            currentPermissions.aiTraining !== nextPermissions.aiTraining ||
+            currentPermissions.commercialUse !== nextPermissions.commercialUse
+          ) {
+            setPermissions(nextPermissions);
+          }
+          const currentConsentRecord = useAppStore.getState().consentRecord;
+          if (
+            currentConsentRecord &&
+            (currentConsentRecord.status !== (latestPermissions.status || "granted") ||
+              currentConsentRecord.allowVoiceVerification !== nextPermissions.voiceVerification ||
+              currentConsentRecord.allowAiTraining !== nextPermissions.aiTraining ||
+              currentConsentRecord.allowCommercialUse !== nextPermissions.commercialUse)
+          ) {
+            setConsentRecord({
+              ...currentConsentRecord,
+              status: typeof latestPermissions.status === "string" ? latestPermissions.status : "granted",
+              allowVoiceVerification: nextPermissions.voiceVerification,
+              allowAiTraining: nextPermissions.aiTraining,
+              allowCommercialUse: nextPermissions.commercialUse,
+            });
+          }
+        })
+        .catch((error: unknown) => {
+          if (error instanceof DOMException && error.name === "AbortError") return;
+          console.error("Failed to sync server permissions:", error);
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.subjectId) setSubjectId(data.subjectId);
-          if (data.record !== undefined) setConsentRecord(data.record);
-          if (data?.latestPermissions) {
-            setStorePermissions({
-              voiceVerification: Boolean(data.latestPermissions.voice),
-              aiTraining: Boolean(data.latestPermissions.ai),
-              commercialUse: Boolean(data.latestPermissions.comm),
-            });
-          } else {
-            setStorePermissions({
-              voiceVerification: false,
-              aiTraining: false,
-              commercialUse: false,
-            });
-          }
-        }
-      } catch (err) {
-        console.error("Failed to sync server permissions", err);
-      }
-    }
-    syncPermissionsFromServer();
-  }, [token, setSubjectId, setStorePermissions, setConsentRecord]);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [setConsentRecord, setPermissions, setSubjectId, subjectId, token]);
 
-  const fetchDashboardStats = useCallback(async () => {
+  const loadMutationLogs = useCallback(async () => {
+    if (mutationFetchStarted.current) return;
+    mutationFetchStarted.current = true;
+    setMutationLoading(true);
+    setMutationError("");
     try {
-      setStatsLoading(true);
-      // Calculate active permissions
-      let activePerms = 0;
-      if (voiceVerification) activePerms++;
-      if (aiTraining) activePerms++;
-      if (commercialUse) activePerms++;
+      const response = await fetch("/api/audit-log/data-access", { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data?.error || "Failed to load forensic mutations.");
+      setMutationLogs(Array.isArray(data.logs) ? data.logs : []);
+      setMutationSource(data.source === "backend" || data.source === "local" ? data.source : null);
+    } catch (error) {
+      mutationFetchStarted.current = false;
+      setMutationError(error instanceof Error ? error.message : "Unable to load forensic mutations.");
+    } finally {
+      setMutationLoading(false);
+    }
+  }, []);
 
-      // Fetch alert stats
-      let pendingAlerts = 0;
-      if (activeUserId) {
-        try {
-          const alertStatsRes = await fetch(
-            `/api/alerts/stats?userId=${encodeURIComponent(activeUserId)}`,
-            { cache: "no-store" }
-          );
-          if (alertStatsRes.ok) {
-            const json = await alertStatsRes.json();
-            if (json?.success && json?.data) {
-              pendingAlerts = Number(json.data.unread) || 0;
-            }
+  const activeUserId = useMemo(
+    () => userIdFromUrl || subjectId || consentRecord?.subjectId || "",
+    [userIdFromUrl, subjectId, consentRecord?.subjectId],
+  );
+  const activePermissions = Object.values(permissions).filter(Boolean).length;
+  const isProtected = activePermissions > 0 && consentRecord?.status !== "revoked";
+  const expiryDate = consentRecord?.expiresAt
+    ? new Date(consentRecord.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })
+    : "Nov 28, 2027";
+
+  const loadOverview = useCallback(async () => {
+    setStatsLoading(true);
+    setOverviewError("");
+    try {
+      const activeToken =
+        token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
+      const headers = activeToken ? { Authorization: `Bearer ${activeToken}` } : undefined;
+      const [alertsResponse, auditResponse] = await Promise.all([
+        activeUserId
+          ? fetch(`/api/alerts/stats?userId=${encodeURIComponent(activeUserId)}`, {
+              headers,
+              cache: "no-store",
+            })
+          : Promise.resolve(null),
+        fetch("/api/audit-log", { cache: "no-store" }),
+      ]);
+      const failures: string[] = [];
+      if (alertsResponse) {
+        if (alertsResponse.ok) {
+          const data: unknown = await alertsResponse.json();
+          if (isRecord(data) && isRecord(data.data)) {
+            setAlertCount(Number(data.data.unread) || 0);
           }
-        } catch (e) {
-          console.error("Failed to fetch alert stats", e);
+        } else {
+          failures.push(`Alerts service returned ${alertsResponse.status}.`);
         }
+      } else {
+        setAlertCount(0);
       }
-      setUnreadAlertsCount(pendingAlerts);
-
-      // Fetch audit events for last 24h
-      let auditCount24h = 0;
-      try {
-        const auditRes = await fetch("/api/audit-log", { cache: "no-store" });
-        if (auditRes.ok) {
-          const auditJson = await auditRes.json();
-          if (Array.isArray(auditJson?.logs)) {
+      if (auditResponse.ok) {
+        const data: unknown = await auditResponse.json();
+        if (isRecord(data)) {
+          if (Array.isArray(data.logs)) {
+            const logs = data.logs.filter(isAuditEntry);
+            setAuditLogs(logs.slice(0, 5));
             const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
-            auditCount24h = auditJson.logs.filter((l: any) => l.createdAt && new Date(l.createdAt).getTime() >= dayAgo).length;
-          } else if (typeof auditJson?.count === "number") {
-            auditCount24h = auditJson.count;
+            setAuditCount24h(
+              logs.filter((entry) => new Date(entry.createdAt).getTime() >= dayAgo).length,
+            );
           }
+          setAuditSource(data.source === "backend" || data.source === "local" ? data.source : null);
+          setChainValid(typeof data.chainValid === "boolean" ? data.chainValid : null);
         }
-      } catch (e) {
-        console.error("Failed to fetch audit log", e);
+      } else {
+        failures.push(`Audit service returned ${auditResponse.status}.`);
       }
-
-      const isProtected = activePerms > 0 && consentRecord?.status !== "revoked";
-      setStats({
-        identityStatus: isProtected ? "Protected" : "Revoked / Inactive",
-        isIdentityProtected: isProtected,
-        activePermissionsCount: isProtected ? activePerms : 0,
-        pendingAlertsCount: pendingAlerts,
-        auditEvents24h: auditCount24h,
-      });
-    } catch (e) {
-      console.error(e);
+      if (failures.length) setOverviewError(failures.join(" "));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to load overview data.";
+      setOverviewError(message);
+      console.error("Failed to load overview data:", message);
     } finally {
       setStatsLoading(false);
     }
-  }, [activeUserId, voiceVerification, aiTraining, commercialUse, consentRecord?.status]);
+  }, [activeUserId, token]);
 
-  useEffect(() => {
-    fetchDashboardStats();
-  }, [fetchDashboardStats]);
-
-  const handleUnreadCountChange = useCallback((count: number) => {
-    setUnreadAlertsCount((prev) => (prev === count ? prev : count));
-    setStats((prev) => (prev.pendingAlertsCount === count ? prev : { ...prev, pendingAlertsCount: count }));
+  const verifyChain = useCallback(async () => {
+    setChainVerificationLoading(true);
+    setOverviewError("");
+    try {
+      const response = await fetch("/api/audit-log/verify", { cache: "no-store" });
+      const data: unknown = await response.json();
+      if (!response.ok || !isRecord(data) || !("chainValid" in data)) {
+        throw new Error("Unable to verify the audit chain.");
+      }
+      setChainValid(typeof data.chainValid === "boolean" ? data.chainValid : null);
+      setAuditSource(data.source === "backend" || data.source === "local" ? data.source : null);
+      if (typeof data.error === "string") setOverviewError(data.error);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to verify the audit chain.";
+      setChainValid(null);
+      setOverviewError(message);
+    } finally {
+      setChainVerificationLoading(false);
+    }
   }, []);
 
-  const handleRevokeConsent = async () => {
-    if (!confirm("Are you sure you want to revoke your consent? This will invalidate all active permissions and append a revocation receipt to the SHA-256 audit chain.")) {
-      return;
-    }
-    try {
-      setIsRevoking(true);
-      const consentId = consentRecord?.id;
-      const res = await fetch("/api/consent", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          consentId,
-          action: "revoke",
-        }),
-      });
+  useEffect(() => {
+    const timer = window.setTimeout(() => void loadOverview(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadOverview]);
 
-      if (res.ok) {
-        setStorePermissions({
-          voiceVerification: false,
-          aiTraining: false,
-          commercialUse: false,
-        });
-        if (consentRecord) {
-          setConsentRecord({ ...consentRecord, status: "revoked" });
-        }
-        await fetchDashboardStats();
-      }
-    } catch (e) {
-      console.error("Revoke error:", e);
-    } finally {
-      setIsRevoking(false);
+  const checkRoyalties = async () => {
+    setRoyaltyState("loading");
+    try {
+      const response = await fetch(`/api/royalties?subjectId=${encodeURIComponent(activeUserId)}`);
+      setRoyaltyState(response.ok ? "available" : "unavailable");
+    } catch (error) {
+      console.error("Failed to check royalties service:", error);
+      setRoyaltyState("unavailable");
     }
   };
 
-  const logoUrl = "https://lh3.googleusercontent.com/aida-public/AB6AXuAVflrJ2ebcQ3qr7Y2_Fb9bQdVRERpkGRXxecZmwjH093oAPVWSMAqyUrNHgXc-kHRGNdYFRxMh8e43dU0KhLeqtA10cumRUPTSsApzl2CX0au2oDF8V38QWjvK4S_e0o1KbSAXT69j_p_0pVvbZYe98vruylAqDGK_zzdcu7_IWxIDDd_ps1Ug75MSnmisJ__ddSzJmmlnUulWimgHa7Wjd8xuWHN47L8731-UHzwuXFozU-Aesxpb9GrAY7vPrCWLIA";
+  const ledgerSource = ledgerView === "mutations" ? mutationSource : auditSource;
+  const ledgerSourceText = ledgerSource === "local"
+    ? "Showing process-local records."
+    : ledgerSource === "backend"
+      ? "Showing backend records."
+      : "";
 
   return (
-    <div className="bg-[#F8F9FC] text-[#1E293B] font-sans antialiased flex min-h-screen overflow-x-hidden">
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 bg-black/40 z-40 md:hidden backdrop-blur-xs" onClick={() => setMobileMenuOpen(false)} />
+    <AppShellLayout>
+      <Stack gap={4}>
+        <Title order={1} size={26}>Overview</Title>
+        <Text c="dimmed">Your identity protection at a glance.</Text>
+      </Stack>
+
+      {overviewError && (
+        <Alert color="red" title="Some data could not be loaded or verified">
+          {overviewError}
+        </Alert>
       )}
-      <aside className={`fixed h-full w-[260px] left-0 top-0 border-r border-[#E2E8F0] shadow-sm bg-white flex flex-col py-4 px-3 overflow-y-auto z-50 transition-transform duration-300 ease-in-out ${mobileMenuOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}>
-        <div className="px-4 mb-6 flex items-center justify-between">
-          <Link href="/dashboard" onClick={() => setMobileMenuOpen(false)}>
-            <img src={logoUrl} alt="Aegis Gateway Logo" className="h-12 w-auto object-contain cursor-pointer" />
-          </Link>
-          <button onClick={() => setMobileMenuOpen(false)} className="md:hidden text-[#5c5f61] p-1 rounded hover-bg-[#f2f3ff]">
-            <span className="material-symbols-outlined text-[20px]">close</span>
-          </button>
-        </div>
-        <div className="px-4 mb-6">
-          <Link href="/consent" onClick={() => setMobileMenuOpen(false)} className="w-full bg-[#4648d4] hover:bg-[#6063ee] text-white py-2 px-4 rounded-md text-sm font-medium transition-colors duration-200 shadow-sm flex items-center justify-center gap-2">
-            <span className="material-symbols-outlined text-[18px]">add</span>
-            New Permission
-          </Link>
-        </div>
-        <nav className="flex-1 space-y-[2px]">
-          <Link href="/dashboard" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-3 px-4 py-2 rounded-md text-sm font-bold border-l-4 border-[#4648d4] bg-[#f2f3ff] text-[#4648d4]">
-            <span className="material-symbols-outlined text-[20px]">dashboard</span>
-            Dashboard
-          </Link>
-          <Link href="/alerts" onClick={() => setMobileMenuOpen(false)} className="flex items-center justify-between px-4 py-2 rounded-md text-sm font-medium text-[#5c5f61] hover:bg-[#f2f3ff]">
-            <div className="flex items-center gap-3">
-              <span className="material-symbols-outlined text-[20px]">security</span>
-              Security Alerts
-            </div>
-            {unreadAlertsCount > 0 && (
-              <span className="bg-[#EF4444] text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">{unreadAlertsCount}</span>
-            )}
-          </Link>
-          <Link href="/ownership-tag" onClick={() => setMobileMenuOpen(false)} className="flex items-center justify-between px-4 py-2 rounded-md text-sm font-medium text-[#5c5f61] hover:bg-[#f2f3ff]">
-            <div className="flex items-center gap-3">
-              <span className="material-symbols-outlined text-[20px]">sell</span>
-              Provenance Tags
-            </div>
-            <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded font-bold">Phase 2</span>
-          </Link>
-          <Link href="/training-authorization" onClick={() => setMobileMenuOpen(false)} className="flex items-center justify-between px-4 py-2 rounded-md text-sm font-medium text-[#5c5f61] hover:bg-[#f2f3ff]">
-            <div className="flex items-center gap-3">
-              <span className="material-symbols-outlined text-[20px]">model_training</span>
-              AI Training Gate
-            </div>
-            <span className="text-[10px] bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded font-bold">Phase 2</span>
-          </Link>
-          {[{ icon: "gavel", label: "Framework Rights" }, { icon: "fact_check", label: "Compliance Log" }, { icon: "hub", label: "Integrations" }, { icon: "settings", label: "Settings" }].map((item) => (
-            <div key={item.label} className="flex items-center justify-between px-4 py-2 rounded-md text-sm font-medium text-[#94A3B8] cursor-not-allowed">
-              <div className="flex items-center gap-3">
-                <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
-                {item.label}
-              </div>
-              <span className="text-[9px] bg-slate-100 text-slate-400 px-1.5 py-0.5 rounded">Coming Soon</span>
-            </div>
-          ))}
-        </nav>
-        <div className="mt-auto pt-4 border-t border-[#E2E8F0] space-y-[2px]">
-          {[{ icon: "help", label: "Support" }, { icon: "description", label: "Documentation" }].map((item) => (
-            <a key={item.label} href="#" className="flex items-center gap-3 px-4 py-2 rounded-md text-sm font-medium text-[#5c5f61] hover:bg-[#f2f3ff]">
-              <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
-              {item.label}
-            </a>
-          ))}
-        </div>
-      </aside>
 
-      <div className="flex-1 flex flex-col md:ml-[260px] min-h-screen overflow-x-hidden">
-        <header className="sticky top-0 w-full z-40 border-b border-[#E2E8F0] bg-white flex items-center justify-between px-4 sm:px-6 h-16 shadow-sm">
-          <div className="flex-1 flex items-center gap-3">
-            <button onClick={() => setMobileMenuOpen(true)} className="md:hidden text-[#5c5f61] hover:text-[#4648d4] p-1.5 rounded hover:bg-[#f2f3ff]" aria-label="Open sidebar">
-              <span className="material-symbols-outlined text-[24px]">menu</span>
-            </button>
-            <div className="relative w-full max-w-xs sm:max-w-sm">
-              <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-[#5c5f61] text-[20px]">search</span>
-              <input type="text" placeholder="Search..." className="w-full pl-10 pr-3 py-1.5 rounded border border-[#E2E8F0] bg-white focus:ring-2 focus:ring-[#4648d4]/20 outline-none text-sm text-[#1E293B] placeholder:text-[#c5c6c9]" />
-            </div>
-          </div>
+      <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
+        <Paper p="md" mih={238}>
+          <Group justify="space-between" align="flex-start">
+            <Stack gap="xs">
+              <Text size="xs" fw={600} c="dimmed">Identity protection</Text>
+              <Group gap={8}>
+                <IconShieldCheck size={18} color="var(--mantine-color-success-7)" />
+                <Title order={3} c={isProtected ? "success.7" : "dimmed"}>
+                  {isProtected ? "Protected" : "Not protected"}
+                </Title>
+              </Group>
+              <Text size="sm" c="dimmed">
+                {consentRecord?.status === "revoked"
+                  ? "Your consent has been revoked."
+                  : `Consent is valid until ${expiryDate}.`}
+              </Text>
+            </Stack>
+            <Button variant="default" onClick={() => setManageOpen(true)}>Manage consent</Button>
+          </Group>
+          <Stack gap={6} mt="lg">
+            <Progress value={isProtected ? 35 : 0} color="brand" size="xs" />
+            <Group justify="space-between">
+              <Text size="xs" c="dimmed">Granted {consentRecord?.grantedAt ? new Date(consentRecord.grantedAt).toLocaleDateString() : "Nov 28, 2026"}</Text>
+              <Text size="xs" c="dimmed">{isProtected ? "364 days left" : "No active consent"}</Text>
+            </Group>
+          </Stack>
+        </Paper>
 
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Live Demo Trigger: App B Clone Check */}
-            <button
-              onClick={() => setIsSandboxOpen(true)}
-              className="flex items-center gap-2 bg-[#4648d4] hover:bg-[#6063ee] text-white px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all shadow-xs hover:shadow-sm"
-              title="Launch external App B clone check simulator"
-            >
-              <svg className="w-4 h-4 fill-none stroke-current stroke-2 shrink-0" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 004.07 9m5.93 7a4 4 0 01-1.009-2.684" />
-              </svg>
-              <span className="hidden sm:inline">Simulate App B (Clone Check)</span>
-              <span className="sm:hidden">App B Simulator</span>
-            </button>
+        <Paper p="md" mih={238}>
+          <Text size="xs" fw={600} c="dimmed" mb="xs">Permissions</Text>
+          <Stack gap={0}>
+            {([
+              ["voiceVerification", "Voice verification", "Verify your voice"],
+              ["aiTraining", "AI training", "Train approved models"],
+              ["commercialUse", "Commercial use", "Paid use and royalties"],
+            ] as const).map(([key, title, description], index) => (
+              <Stack key={key} gap="sm">
+                {index > 0 && <Divider />}
+                <Group justify="space-between" py="sm">
+                  <Stack gap={2}>
+                    <Text size="sm" fw={600}>{title}</Text>
+                    <Text size="xs" c="dimmed">{description}</Text>
+                  </Stack>
+                  <Switch
+                    checked={permissions[key]}
+                    readOnly
+                    aria-label={`${title} permission`}
+                    color="brand"
+                    withThumbIndicator={false}
+                  />
+                </Group>
+              </Stack>
+            ))}
+          </Stack>
+        </Paper>
+      </SimpleGrid>
 
-            <Link href="/alerts" title={`${unreadAlertsCount} unread security alerts`} className="text-[#5c5f61] hover:text-[#4648d4] p-1.5 rounded-full hover:bg-[#f2f3ff] relative">
-              <span className="material-symbols-outlined text-[22px]">notifications</span>
-              {unreadAlertsCount > 0 && (
-                <span className="absolute top-0 right-0 min-w-[16px] h-[16px] px-1 bg-[#EF4444] text-white text-[10px] font-bold rounded-full flex items-center justify-center border-2 border-white">{unreadAlertsCount}</span>
+      <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="sm">
+        <MetricCard
+          label="Security alerts"
+          value={statsLoading ? "—" : alertCount}
+          description={alertCount ? "Review alerts that need attention." : "No unauthorized attempts."}
+          color={alertCount ? "red.7" : "dark.8"}
+        />
+        <MetricCard
+          label="Audit events, 24h"
+          value={statsLoading ? "—" : auditCount24h}
+          description={
+            <Group gap={6} c={chainValid === false ? "red.7" : chainValid === true ? "success.7" : "dimmed"}>
+              {chainValid === false ? <IconAlertCircle size={14} /> : chainValid === true ? <IconCheck size={14} /> : <IconClock size={14} />}
+              <Text size="sm" c="inherit">
+                {chainValid === true ? "Hash chain intact" : chainValid === false ? "Chain integrity issue" : "Not verified"}
+              </Text>
+            </Group>
+          }
+        />
+        <Paper p="md" mih={120}>
+          <Text size="xs" fw={600} c="dimmed" mb="xs">Royalties</Text>
+          <Group gap={6} c={royaltyState === "available" ? "success.7" : "yellow.8"}>
+            {royaltyState === "available" ? <IconCheck size={16} /> : <IconAlertTriangle size={16} />}
+            <Text fw={600} size="sm">
+              {royaltyState === "available" ? "Service available" : royaltyState === "loading" ? "Checking service…" : "Service unavailable"}
+            </Text>
+          </Group>
+          <Text size="xs" c="dimmed" mt={4}>
+            {royaltyState === "available" ? "Royalty service is responding." : "Backend integration is pending."}
+          </Text>
+          <Button size="xs" variant="default" mt="xs" onClick={checkRoyalties} loading={royaltyState === "loading"}>
+            Check again
+          </Button>
+        </Paper>
+      </SimpleGrid>
+
+      <Paper p={0}>
+        <Tabs
+          value={ledgerView}
+          onChange={(value) => {
+            if (value !== "chain" && value !== "mutations") return;
+            setLedgerView(value);
+            if (value === "mutations") void loadMutationLogs();
+          }}
+        >
+          <Group justify="space-between" p="md" align="center">
+            <Stack gap={2}>
+              <Title order={3} size={18}>Tamper-proof audit ledger</Title>
+              <Text size="xs" c="dimmed">
+                Review the hash chain or inspect recorded data mutations.
+              </Text>
+              <Text size="xs" c={ledgerSource === "local" ? "yellow.8" : "dimmed"}>
+                {ledgerSourceText}
+              </Text>
+            </Stack>
+            <Group gap="md">
+              <Tabs.List>
+                <Tabs.Tab value="chain">Audit Hash-Chain (Mod 3)</Tabs.Tab>
+                <Tabs.Tab value="mutations">Forensic Mutations (Mod 14)</Tabs.Tab>
+              </Tabs.List>
+              {ledgerView === "chain" && (
+                <Button variant="default" size="sm" onClick={verifyChain} loading={chainVerificationLoading}>
+                  Verify chain
+                </Button>
               )}
-            </Link>
-          </div>
-        </header>
+            </Group>
+          </Group>
 
-        <main className="flex-1 p-6 overflow-y-auto space-y-6">
-          {/* Top KPI Cards */}
-          <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-4 bg-white rounded-lg shadow-xs border border-[#E2E8F0] flex flex-col justify-between">
-              <div>
-                <h3 className="text-xs font-semibold text-[#5c5f61] uppercase tracking-wider mb-1">Identity Status</h3>
-                <div className="flex items-center gap-2">
-                  <span className={`inline-block w-2.5 h-2.5 rounded-full ${stats.isIdentityProtected ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
-                  <p className="text-lg font-bold text-[#1E293B]">{stats.identityStatus}</p>
-                </div>
-                {stats.isIdentityProtected && consentRecord?.expiresAt && (
-                  <p className="text-[10px] text-[#64748B] mt-1 flex items-center gap-1">
-                    <span className="material-symbols-outlined text-[13px] text-[#4648d4]">timer</span>
-                    Expires: {new Date(consentRecord.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                  </p>
+          <Tabs.Panel value="chain">
+            {auditLogs.length ? (
+              <Table.ScrollContainer minWidth={650}>
+                <Table horizontalSpacing="md" verticalSpacing="sm">
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th>Receipt</Table.Th>
+                      <Table.Th>Event</Table.Th>
+                      <Table.Th>Actor</Table.Th>
+                      <Table.Th>Seal</Table.Th>
+                      <Table.Th>Time</Table.Th>
+                      <Table.Th>Integrity</Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {auditLogs.map((entry) => (
+                      <Table.Tr key={entry.id}>
+                        <Table.Td>#{entry.id}</Table.Td>
+                        <Table.Td>{entry.action}</Table.Td>
+                        <Table.Td>{entry.actorType || "identity_subject"}</Table.Td>
+                        <Table.Td ff="monospace" fz="xs">{entry.hash ? `${entry.hash.slice(0, 10)}…${entry.hash.slice(-6)}` : "—"}</Table.Td>
+                        <Table.Td>{new Date(entry.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Table.Td>
+                        <Table.Td>
+                          <Group gap={5} c={chainValid === false ? "red.7" : chainValid === true ? "success.7" : "dimmed"} wrap="nowrap">
+                            {chainValid === false ? <IconAlertCircle size={15} /> : chainValid === true ? <IconCheck size={15} /> : <IconClock size={15} />}
+                            <Text size="xs" fw={600}>{chainValid === false ? "Broken" : chainValid === true ? "Chained" : "Unverified"}</Text>
+                          </Group>
+                        </Table.Td>
+                      </Table.Tr>
+                    ))}
+                  </Table.Tbody>
+                </Table>
+              </Table.ScrollContainer>
+            ) : (
+              <Stack align="center" p="xl">
+                <IconClock size={22} color="var(--mantine-color-dimmed)" />
+                <Text size="sm" c="dimmed">No consent receipts have been recorded yet.</Text>
+                <Button component={Link} href="/consent" size="xs" variant="light">Grant consent</Button>
+              </Stack>
+            )}
+          </Tabs.Panel>
+
+          <Tabs.Panel value="mutations">
+            {mutationError && <Alert color="red" m="md">{mutationError}</Alert>}
+            {mutationLoading ? (
+              <Text c="dimmed" ta="center" py="xl">Loading forensic mutations…</Text>
+            ) : mutationLogs.length ? (
+              <Table.ScrollContainer minWidth={760}>
+                <Table horizontalSpacing="md" verticalSpacing="sm">
+                  <Table.Thead>
+                    <Table.Tr>
+                      <Table.Th>Timestamp</Table.Th>
+                      <Table.Th>Target table</Table.Th>
+                      <Table.Th>Operation</Table.Th>
+                      <Table.Th>Actor</Table.Th>
+                      <Table.Th>Snapshot diff</Table.Th>
+                    </Table.Tr>
+                  </Table.Thead>
+                  <Table.Tbody>
+                    {mutationLogs.map((entry) => {
+                      const operation = entry.operation?.toUpperCase();
+                      const OperationIcon = operation === "DELETE"
+                        ? IconTrash
+                        : operation === "UPDATE"
+                          ? IconPencil
+                          : IconPlus;
+                      const operationColor = operation === "DELETE"
+                        ? "red.7"
+                        : operation === "UPDATE"
+                          ? "brand.7"
+                          : "success.7";
+                      return (
+                        <Table.Tr key={entry.id}>
+                          <Table.Td>
+                            {entry.createdAt
+                              ? new Date(entry.createdAt).toLocaleString()
+                              : "—"}
+                          </Table.Td>
+                          <Table.Td>{entry.tableName || "—"}</Table.Td>
+                          <Table.Td>
+                            <Group gap={6} c={operationColor} wrap="nowrap">
+                              <OperationIcon size={15} />
+                              <Text size="sm" fw={600} c="inherit">{operation || "UNKNOWN"}</Text>
+                            </Group>
+                          </Table.Td>
+                          <Table.Td>{entry.actorType || entry.actorId || "system"}</Table.Td>
+                          <Table.Td>{mutationSummary(entry)}</Table.Td>
+                        </Table.Tr>
+                      );
+                    })}
+                  </Table.Tbody>
+                </Table>
+              </Table.ScrollContainer>
+            ) : (
+              <Stack align="center" p="xl">
+                <IconClock size={22} color="var(--mantine-color-dimmed)" />
+                <Text size="sm" c="dimmed">
+                  {mutationError ? "Forensic mutations could not be loaded." : "No forensic mutations have been recorded yet."}
+                </Text>
+                {mutationError && (
+                  <Button variant="default" size="xs" onClick={() => void loadMutationLogs()}>
+                    Try again
+                  </Button>
                 )}
-              </div>
-              <div className="mt-3">
-                {stats.isIdentityProtected ? (
-                  <button
-                    onClick={() => setIsManageModalOpen(true)}
-                    className="text-xs font-semibold text-[#4648d4] hover:text-[#6063ee] bg-[#f2f3ff] hover:bg-[#e0e1ff] border border-[#4648d4]/30 px-2.5 py-1 rounded transition-colors"
-                  >
-                    ⚙ Manage / Revoke Permissions
-                  </button>
-                ) : (
-                  <Link
-                    href="/consent"
-                    className="inline-block text-xs font-semibold text-[#4648d4] hover:underline"
-                  >
-                    + Grant New Consent
-                  </Link>
-                )}
-              </div>
-            </div>
+              </Stack>
+            )}
+          </Tabs.Panel>
+        </Tabs>
+      </Paper>
 
-            <div className="p-4 bg-white rounded-lg shadow-xs border border-[#E2E8F0]">
-              <h3 className="text-xs font-semibold text-[#5c5f61] uppercase tracking-wider mb-1">Active Permissions</h3>
-              <p className="text-2xl font-bold text-[#1E293B]">{stats.activePermissionsCount}</p>
-              <p className="text-[11px] text-[#64748B] mt-1">Granular Consent Flags</p>
-            </div>
-
-            <div className="p-4 bg-white rounded-lg shadow-xs border border-[#E2E8F0]">
-              <h3 className="text-xs font-semibold text-[#5c5f61] uppercase tracking-wider mb-1">Pending Alerts</h3>
-              <p className="text-2xl font-bold text-[#EF4444]">{stats.pendingAlertsCount}</p>
-              <p className="text-[11px] text-[#64748B] mt-1">Unauthorized attempts</p>
-            </div>
-
-            <div className="p-4 bg-white rounded-lg shadow-xs border border-[#E2E8F0]">
-              <h3 className="text-xs font-semibold text-[#5c5f61] uppercase tracking-wider mb-1">Audit Events (24h)</h3>
-              <p className="text-2xl font-bold text-[#4648d4]">{stats.auditEvents24h}</p>
-              <p className="text-[11px] text-[#64748B] mt-1">SHA-256 Hash Chain Blocks</p>
-            </div>
-          </section>
-
-          {/* Phase 1 Core: Audit Ledger & Mutation Explorer */}
-          <section>
-            <AuditLedgerCard />
-          </section>
-
-          {/* Real-time Alerts */}
-          <section>
-            <AlertsSection userId={activeUserId} onUnreadCountChange={handleUnreadCountChange} />
-          </section>
-
-          {/* Royalty Settlement */}
-          <section>
-            <RoyaltyLedgerCard userId={activeUserId} />
-          </section>
-        </main>
-      </div>
-
-      {/* Simulator Modal for Live Demo */}
-      <AppBSandboxModal
-        isOpen={isSandboxOpen}
-        onClose={() => {
-          setIsSandboxOpen(false);
-          fetchDashboardStats();
-        }}
+      <PermissionDrawer
+        key={manageOpen ? `manage-${manageOpen}` : "closed"}
+        opened={manageOpen}
+        onClose={() => setManageOpen(false)}
+        mode="manage"
+        onUpdated={loadOverview}
       />
-
-      {/* Granular Revocation Modal */}
-      <ManagePermissionsModal
-        isOpen={isManageModalOpen}
-        onClose={() => setIsManageModalOpen(false)}
-        onUpdated={() => fetchDashboardStats()}
-      />
-    </div>
+    </AppShellLayout>
   );
 }

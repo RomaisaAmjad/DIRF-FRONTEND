@@ -1,38 +1,30 @@
 import { NextResponse } from "next/server";
 import { getMutationLedger } from "../../_lib/auditStore";
-
-const BACKEND_URL = process.env.DIRF_BACKEND_URL || "http://localhost:5000";
+import { getBackendUrl, readJsonResponse } from "../../_lib/backend";
 
 export async function GET() {
   try {
-    // 1. Try real backend first if running
-    try {
-      const response = await fetch(`${BACKEND_URL}/api/audit-log/data-access`, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(2000),
-      });
+    const response = await fetch(getBackendUrl("/api/audit-log/data-access"), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(2000),
+    });
 
-      if (response.ok) {
-        const data = await response.json();
-        if (Array.isArray(data.logs) && data.logs.length > 0) {
-          return NextResponse.json(data);
-        }
+    if (response.ok) {
+      const data = await readJsonResponse(response);
+      if (data && typeof data === "object" && "logs" in data && Array.isArray(data.logs) && data.logs.length > 0) {
+        return NextResponse.json({ ...data, source: "backend" });
       }
-    } catch {
-      // Backend not running on port 5000, fall through
+    } else {
+      console.warn(`Audit mutation backend responded with ${response.status}; using local mutations.`);
     }
-
-    // 2. Return resilient session mutation logs
-    const sessionMutations = getMutationLedger();
-    return NextResponse.json({
-      count: sessionMutations.length,
-      logs: sessionMutations,
-    });
-  } catch (error: any) {
-    return NextResponse.json({
-      count: 0,
-      logs: [],
-      error: error.message,
-    });
+  } catch (error: unknown) {
+    console.warn("Audit mutation backend unavailable; using local mutations:", error);
   }
+
+  const sessionMutations = getMutationLedger();
+  return NextResponse.json({
+    count: sessionMutations.length,
+    logs: sessionMutations,
+    source: "local",
+  });
 }

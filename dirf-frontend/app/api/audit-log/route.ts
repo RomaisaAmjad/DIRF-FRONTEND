@@ -1,40 +1,31 @@
 import { NextResponse } from "next/server";
-import { getAuditLedger } from "../_lib/auditStore";
-
-const BACKEND_URL = process.env.DIRF_BACKEND_URL || "http://localhost:5000";
+import { getAuditLedger, verifyAuditLedger } from "../_lib/auditStore";
+import { getBackendUrl, readJsonResponse } from "../_lib/backend";
 
 export async function GET() {
   try {
-    // 1. Try real backend first if running
-    try {
-      const response = await fetch(`${BACKEND_URL}/api/audit-log`, {
-        cache: "no-store",
-        signal: AbortSignal.timeout(2000),
-      });
+    const response = await fetch(getBackendUrl("/api/audit-log"), {
+      cache: "no-store",
+      signal: AbortSignal.timeout(2000),
+    });
 
-      if (response.ok) {
-        const data = await response.json();
-        if (Array.isArray(data.logs) && data.logs.length > 0) {
-          return NextResponse.json(data);
-        }
+    if (response.ok) {
+      const data = await readJsonResponse(response);
+      if (data && typeof data === "object" && "logs" in data && Array.isArray(data.logs) && data.logs.length > 0) {
+        return NextResponse.json({ ...data, source: "backend" });
       }
-    } catch {
-      // Backend not running on port 5000, fall through to session ledger
+    } else {
+      console.warn(`Audit backend responded with ${response.status}; using local audit entries.`);
     }
-
-    // 2. Return resilient session ledger so the user NEVER sees an empty broken screen
-    const sessionLogs = getAuditLedger();
-    return NextResponse.json({
-      count: sessionLogs.length,
-      chainValid: true,
-      logs: sessionLogs,
-    });
-  } catch (error: any) {
-    return NextResponse.json({
-      count: 0,
-      chainValid: true,
-      logs: [],
-      error: error.message,
-    });
+  } catch (error: unknown) {
+    console.warn("Audit backend unavailable; using the local audit ledger:", error);
   }
+
+  const sessionLogs = getAuditLedger();
+  return NextResponse.json({
+    count: sessionLogs.length,
+    ...verifyAuditLedger(sessionLogs),
+    logs: sessionLogs,
+    source: "local",
+  });
 }

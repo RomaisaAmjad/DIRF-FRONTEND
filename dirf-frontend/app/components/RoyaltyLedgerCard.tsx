@@ -31,7 +31,7 @@ interface RoyaltyLedgerCardProps {
 }
 
 export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCardProps) {
-  const storeIdNumber = useAppStore((state) => state.idNumber);
+  const storeSubjectId = useAppStore((state) => state.subjectId);
 
   // Allow URL query parameter ?subjectId= or ?userId= to override store / default
   const [urlSubjectId, setUrlSubjectId] = useState<string | null>(null);
@@ -45,7 +45,7 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
     }
   }, []);
 
-  const activeSubjectId = subjectId || userId || urlSubjectId || storeIdNumber || DEFAULT_SUBJECT_ID;
+  const activeSubjectId = subjectId || userId || urlSubjectId || storeSubjectId || DEFAULT_SUBJECT_ID;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);

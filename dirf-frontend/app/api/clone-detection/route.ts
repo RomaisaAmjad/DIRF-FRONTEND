@@ -1,63 +1,64 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const BACKEND_URL =
-  process.env.BACKEND_URL ||
-  process.env.DIRF_BACKEND_URL ||
-  "http://127.0.0.1:5000";
-const API_KEY = process.env.DIRF_API_KEY || "key-1787789651067";
-const API_SECRET = process.env.DIRF_API_SECRET || "verification-secret";
+import {
+  getBackendHeaders,
+  getBackendUrl,
+  getErrorMessage,
+  isRecord,
+  readJsonResponse,
+} from "../_lib/backend";
 
 export async function POST(request: NextRequest) {
+  let formData: FormData;
   try {
-    const formData = await request.formData();
-    const file = formData.get("file");
-    const isCommercial = formData.get("isCommercial") === "true";
-
-    if (!(file instanceof File)) {
-      return NextResponse.json(
-        { error: "Audio file is required" },
-        { status: 400 }
-      );
-    }
-
-    const backendFormData = new FormData();
-    backendFormData.append("file", file, file.name);
-    backendFormData.append("isCommercial", String(isCommercial));
-
-    try {
-      const response = await fetch(`${BACKEND_URL}/api/clone-detection/verify`, {
-        method: "POST",
-        headers: {
-          "x-api-key": API_KEY,
-          "x-api-secret": API_SECRET,
-        },
-        body: backendFormData,
-        cache: "no-store",
-        signal: AbortSignal.timeout(120000),
-      });
-
-      const backendData = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        return NextResponse.json(backendData, { status: response.status });
-      }
-      if (!backendData || !backendData.decision) {
-        return NextResponse.json(
-          { error: "The voice verification service returned an invalid response" },
-          { status: 502 }
-        );
-      }
-
-      return NextResponse.json(backendData, { status: response.status });
-    } catch {
-      return NextResponse.json(
-        { error: "Unable to connect to the voice verification service" },
-        { status: 503 }
-      );
-    }
+    formData = await request.formData();
   } catch {
+    return NextResponse.json({ error: "A valid multipart form is required." }, { status: 400 });
+  }
+
+  const file = formData.get("file");
+  if (!(file instanceof File)) {
+    return NextResponse.json({ error: "Audio file is required." }, { status: 400 });
+  }
+
+  const backendFormData = new FormData();
+  backendFormData.append("file", file, file.name);
+  backendFormData.append("isCommercial", String(formData.get("isCommercial") === "true"));
+
+  const subjectId = formData.get("subjectId");
+  if (typeof subjectId === "string" && subjectId) {
+    backendFormData.append("subjectId", subjectId);
+  }
+
+  try {
+    const response = await fetch(getBackendUrl("/api/clone-detection/verify"), {
+      method: "POST",
+      headers: getBackendHeaders(),
+      body: backendFormData,
+      signal: AbortSignal.timeout(120000),
+      cache: "no-store",
+    });
+    const data = await readJsonResponse(response);
+
+    if (!response.ok) {
+      return NextResponse.json(
+        isRecord(data) ? data : { error: `Verification service returned ${response.status}.` },
+        { status: response.status },
+      );
+    }
+
+    if (!isRecord(data) || typeof data.decision !== "string") {
+      return NextResponse.json(
+        { error: "Verification service returned an invalid decision." },
+        { status: 502 },
+      );
+    }
+
+    return NextResponse.json(data);
+  } catch (error: unknown) {
+    console.error("Clone detection proxy error:", getErrorMessage(error, "Unknown backend error."));
     return NextResponse.json(
-      { error: "Unable to process the voice verification request" },
-      { status: 400 }
+      { error: "Voice verification service is unavailable. No verification decision was made." },
+      { status: 503 },
     );
   }
 }

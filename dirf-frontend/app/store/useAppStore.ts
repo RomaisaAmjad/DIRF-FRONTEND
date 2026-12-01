@@ -20,27 +20,23 @@ export type ConsentRecordInfo = {
 };
 
 type AppState = {
-  isLoggedIn: boolean;
   userName: string;
   userEmail: string;
-  idNumber: string;
   subjectId: string;
   token: string | null;
   consentRecord: ConsentRecordInfo | null;
   permissions: PermissionsState;
-  login: (name: string, email?: string, token?: string, subjectId?: string) => void;
+  login: (name: string, email?: string, token?: string, subjectId?: string, rememberMe?: boolean) => void;
   logout: () => void;
-  setUserData: (data: { name?: string; email?: string; idNumber?: string }) => void;
+  setUserData: (data: { name?: string; email?: string }) => void;
   setPermissions: (permissions: Partial<PermissionsState>) => void;
   setSubjectId: (subjectId: string) => void;
   setConsentRecord: (record: ConsentRecordInfo | null) => void;
 };
 
 export const useAppStore = create<AppState>((set) => ({
-  isLoggedIn: false,
   userName: "Alex Morgan",
   userEmail: "alex.morgan@company.com",
-  idNumber: "",
   subjectId: "",
   token: null,
   consentRecord: null,
@@ -49,9 +45,8 @@ export const useAppStore = create<AppState>((set) => ({
     aiTraining: false,
     commercialUse: false,
   },
-  login: (name: string, email?: string, token?: string, subjectId?: string) => {
+  login: (name: string, email?: string, token?: string, subjectId?: string, rememberMe = true) => {
     set({
-      isLoggedIn: true,
       userName: name,
       userEmail: email ?? "",
       token: token || null,
@@ -60,21 +55,25 @@ export const useAppStore = create<AppState>((set) => ({
       permissions: { voiceVerification: false, aiTraining: false, commercialUse: false },
     });
     if (typeof window !== "undefined") {
-      if (token) localStorage.setItem("accessToken", token);
-      if (subjectId) localStorage.setItem("subjectId", subjectId);
-      else localStorage.removeItem("subjectId");
+      localStorage.removeItem("accessToken");
+      localStorage.removeItem("subjectId");
+      sessionStorage.removeItem("accessToken");
+      sessionStorage.removeItem("subjectId");
+      const storage = rememberMe ? localStorage : sessionStorage;
+      if (token) storage.setItem("accessToken", token);
+      if (subjectId) storage.setItem("subjectId", subjectId);
     }
   },
   logout: () => {
     if (typeof window !== "undefined") {
       localStorage.removeItem("accessToken");
       localStorage.removeItem("subjectId");
+      sessionStorage.removeItem("accessToken");
+      sessionStorage.removeItem("subjectId");
     }
     set({
-      isLoggedIn: false,
       userName: "",
       userEmail: "",
-      idNumber: "",
       subjectId: "",
       token: null,
       consentRecord: null,
@@ -85,7 +84,6 @@ export const useAppStore = create<AppState>((set) => ({
     set((state) => ({
       userName: data.name ?? state.userName,
       userEmail: data.email ?? state.userEmail,
-      idNumber: data.idNumber ?? state.idNumber,
     })),
   setPermissions: (permissions) =>
     set((state) => ({
@@ -93,7 +91,8 @@ export const useAppStore = create<AppState>((set) => ({
     })),
   setSubjectId: (subjectId) => {
     if (typeof window !== "undefined") {
-      localStorage.setItem("subjectId", subjectId);
+      const storage = sessionStorage.getItem("accessToken") ? sessionStorage : localStorage;
+      storage.setItem("subjectId", subjectId);
     }
     set({ subjectId });
   },

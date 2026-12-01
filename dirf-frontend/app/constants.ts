@@ -1,0 +1,1 @@
+export const DEFAULT_SUBJECT_ID = "afab7626-3584-4162-9315-c180478b8ec4";
