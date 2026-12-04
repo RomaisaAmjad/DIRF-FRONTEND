@@ -41,10 +41,10 @@ const mainNavigation = [
   { label: "Provenance tags", href: "/ownership-tag", icon: IconLicense },
   { label: "AI training gate", href: "/training-authorization", icon: IconListCheck },
   { label: "Behavioral memory", href: "/behavioral-memory", icon: IconHistory },
+  { label: "Asset Rights", href: "/asset-rights", icon: IconActivity },
 ];
 
 const comingSoon = [
-  { label: "Framework rights", icon: IconActivity },
   { label: "Compliance log", icon: IconBook },
   { label: "Integrations", icon: IconFingerprint },
   { label: "Settings", icon: IconSettings },
