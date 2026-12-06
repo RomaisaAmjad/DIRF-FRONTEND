@@ -1,13 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Alert,
+  Badge,
   Button,
   Group,
+  Pagination,
   Paper,
   SimpleGrid,
   Stack,
+  Table,
   Tabs,
   Text,
   TextInput,
@@ -43,11 +47,32 @@ type RawAlert = {
   created_at?: string;
 };
 
+type ThreatRecord = {
+  id: string;
+  clientAppId?: string | null;
+  ruleTriggered: string;
+  requestCount: number;
+  threshold: number;
+  windowSeconds: number;
+  severity: string;
+  status: string;
+  actionTaken: string;
+  createdAt: string;
+  clientApplication?: {
+    id: string;
+    name: string;
+    appKey: string;
+    isActive: boolean;
+  } | null;
+};
+
 export default function SecurityAlertsPage() {
+  const router = useRouter();
   const storeSubjectId = useAppStore((state) => state.subjectId);
   const token = useAppStore((state) => state.token);
   const consentRecord = useAppStore((state) => state.consentRecord);
   const setSubjectId = useAppStore((state) => state.setSubjectId);
+  const logout = useAppStore((state) => state.logout);
   const [userIdFromUrl, setUserIdFromUrl] = useState("");
   const [urlResolved, setUrlResolved] = useState(false);
   const [alerts, setAlerts] = useState<AlertRecord[]>([]);
@@ -56,6 +81,14 @@ export default function SecurityAlertsPage() {
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [actionLoading, setActionLoading] = useState("");
+  const [threats, setThreats] = useState<ThreatRecord[]>([]);
+  const [threatsLoading, setThreatsLoading] = useState(true);
+  const [threatsError, setThreatsError] = useState("");
+  const [threatsPage, setThreatsPage] = useState(1);
+  const [threatsTotalPages, setThreatsTotalPages] = useState(1);
+  const [threatsTotal, setThreatsTotal] = useState(0);
+  const [simulating, setSimulating] = useState(false);
+  const [reactivatingId, setReactivatingId] = useState("");
   const activeUserId = userIdFromUrl || storeSubjectId || consentRecord?.subjectId || "";
 
   useEffect(() => {
@@ -79,6 +112,12 @@ export default function SecurityAlertsPage() {
           headers: { Authorization: `Bearer ${activeToken}` },
           cache: "no-store",
         });
+        if (response.status === 401) {
+          logout();
+          router.replace("/login");
+          return;
+        }
+        if (response.status === 404) return;
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "Unable to resolve your voice subject.");
         const resolvedSubjectId = data.subjectId || data.record?.subjectId;
@@ -109,6 +148,11 @@ export default function SecurityAlertsPage() {
         headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : undefined,
         cache: "no-store",
       });
+      if (response.status === 401) {
+        logout();
+        router.replace("/login");
+        return;
+      }
       const data = await response.json().catch(() => ({}));
       if (!response.ok || data.success === false) {
         throw new Error(data.error || `HTTP ${response.status}: Failed to load security alerts`);
@@ -133,6 +177,99 @@ export default function SecurityAlertsPage() {
     const timer = window.setTimeout(() => void fetchAlerts(), 0);
     return () => window.clearTimeout(timer);
   }, [fetchAlerts]);
+
+  const fetchThreats = useCallback(async (pageToLoad = threatsPage) => {
+    setThreatsLoading(true);
+    setThreatsError("");
+    try {
+      const activeToken = token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
+      if (!activeToken) {
+        setThreats([]);
+        return;
+      }
+      const response = await fetch(`/api/exfiltration/threats?page=${pageToLoad}&limit=10`, {
+        headers: { Authorization: `Bearer ${activeToken}` },
+        cache: "no-store",
+      });
+      if (response.status === 401) {
+        logout();
+        router.replace("/login");
+        return;
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || data.message || `HTTP ${response.status}: Failed to load exfiltration threats`);
+      }
+      setThreats(Array.isArray(data.threats) ? data.threats : []);
+      if (data.pagination && typeof data.pagination === "object") {
+        setThreatsTotalPages(Math.max(1, Number(data.pagination.totalPages) || 1));
+        setThreatsTotal(Number(data.pagination.total) || 0);
+      } else {
+        setThreatsTotalPages(1);
+        setThreatsTotal(Array.isArray(data.threats) ? data.threats.length : 0);
+      }
+    } catch (loadError) {
+      setThreatsError(loadError instanceof Error ? loadError.message : "Unable to load exfiltration threats.");
+    } finally {
+      setThreatsLoading(false);
+    }
+  }, [threatsPage, token]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => void fetchThreats(threatsPage), 0);
+    return () => window.clearTimeout(timer);
+  }, [fetchThreats, threatsPage]);
+
+  const handleSimulateAttack = async () => {
+    setSimulating(true);
+    setThreatsError("");
+    try {
+      const activeToken = token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
+      const response = await fetch("/api/exfiltration/simulate-attack", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+        },
+        body: JSON.stringify({ burstCount: 30, targetUserId: activeUserId || undefined }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || data.message || "Simulation failed.");
+      }
+      await Promise.all([fetchThreats(1), fetchAlerts()]);
+      setThreatsPage(1);
+    } catch (simError) {
+      setThreatsError(simError instanceof Error ? simError.message : "Simulation failed.");
+    } finally {
+      setSimulating(false);
+    }
+  };
+
+  const handleReactivateClient = async (clientAppId: string) => {
+    setReactivatingId(clientAppId);
+    setThreatsError("");
+    try {
+      const activeToken = token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
+      const response = await fetch(`/api/exfiltration/clients/${encodeURIComponent(clientAppId)}/reactivate`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+        },
+        body: JSON.stringify({ notes: "Reactivated from Security Alerts console" }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || data.message || "Unable to reactivate client.");
+      }
+      await fetchThreats(threatsPage);
+    } catch (reactivateError) {
+      setThreatsError(reactivateError instanceof Error ? reactivateError.message : "Unable to reactivate client.");
+    } finally {
+      setReactivatingId("");
+    }
+  };
 
   const markAsRead = async (id: string) => {
     setActionLoading(id);
@@ -248,6 +385,130 @@ export default function SecurityAlertsPage() {
             <Text fw={600}>{error ? "Alerts could not be loaded" : "No security alerts"}</Text>
             <Text size="sm" c="dimmed">{error || "No identity security flags detected for this account."}</Text>
             <Button variant="default" size="xs" onClick={fetchAlerts}>Refresh</Button>
+          </Stack>
+        )}
+      </Paper>
+
+      <Paper p="md">
+        <Group justify="space-between" mb="md" align="center">
+          <Stack gap={2}>
+            <Title order={3} size={18}>Exfiltration threats (Mod 13)</Title>
+            <Text size="xs" c="dimmed">
+              Sliding-window burst & harvesting detections from Module 14 data access logs.
+            </Text>
+          </Stack>
+          <Group gap="xs">
+            <Button variant="default" size="xs" onClick={() => void fetchThreats(threatsPage)}>
+              Refresh
+            </Button>
+            <Button
+              color="red"
+              variant="light"
+              size="xs"
+              loading={simulating}
+              onClick={handleSimulateAttack}
+            >
+              Simulate burst
+            </Button>
+          </Group>
+        </Group>
+
+        {threatsError && <Alert color="red" icon={<IconAlertCircle size={16} />} mb="md">{threatsError}</Alert>}
+        {threatsLoading ? (
+          <Text c="dimmed" ta="center" py="xl">Loading exfiltration threats…</Text>
+        ) : threats.length ? (
+          <>
+            <Table.ScrollContainer minWidth={720}>
+              <Table horizontalSpacing="md" verticalSpacing="sm">
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>Client app</Table.Th>
+                    <Table.Th>Rule</Table.Th>
+                    <Table.Th>Traffic</Table.Th>
+                    <Table.Th>Severity</Table.Th>
+                    <Table.Th>Status</Table.Th>
+                    <Table.Th>Defense</Table.Th>
+                    <Table.Th>Time</Table.Th>
+                    <Table.Th>Action</Table.Th>
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {threats.map((threat) => (
+                    <Table.Tr key={threat.id}>
+                      <Table.Td>
+                        <Text size="sm" fw={600}>
+                          {threat.clientApplication?.name || threat.clientAppId || "Unknown"}
+                        </Text>
+                      </Table.Td>
+                      <Table.Td ff="monospace" fz="xs">{threat.ruleTriggered}</Table.Td>
+                      <Table.Td>
+                        {threat.requestCount} / {threat.threshold} ({threat.windowSeconds}s)
+                      </Table.Td>
+                      <Table.Td>
+                        <Badge
+                          color={threat.severity === "CRITICAL" ? "red" : threat.severity === "HIGH" ? "orange" : "yellow"}
+                          variant="light"
+                          size="sm"
+                        >
+                          {threat.severity}
+                        </Badge>
+                      </Table.Td>
+                      <Table.Td>
+                        <Badge
+                          color={threat.status === "blocked" ? "red" : threat.status === "resolved" ? "green" : "yellow"}
+                          variant="outline"
+                          size="sm"
+                        >
+                          {threat.status}
+                        </Badge>
+                      </Table.Td>
+                      <Table.Td>{threat.actionTaken}</Table.Td>
+                      <Table.Td>
+                        {new Date(threat.createdAt).toLocaleString(undefined, {
+                          month: "short",
+                          day: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </Table.Td>
+                      <Table.Td>
+                        {threat.status === "blocked" && threat.clientAppId ? (
+                          <Button
+                            size="xs"
+                            variant="default"
+                            loading={reactivatingId === threat.clientAppId}
+                            onClick={() => void handleReactivateClient(threat.clientAppId!)}
+                          >
+                            Reactivate
+                          </Button>
+                        ) : (
+                          <Text size="xs" c="dimmed">—</Text>
+                        )}
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+            <Group justify="space-between" pt="md" align="center">
+              <Text size="xs" c="dimmed">
+                Showing {threats.length} of {threatsTotal} incidents
+              </Text>
+              <Pagination
+                total={threatsTotalPages}
+                value={threatsPage}
+                onChange={setThreatsPage}
+                size="sm"
+              />
+            </Group>
+          </>
+        ) : (
+          <Stack align="center" py="xl" gap="xs">
+            <IconShieldCheck size={30} color="var(--mantine-color-success-7)" />
+            <Text fw={600}>No exfiltration threats detected</Text>
+            <Text size="sm" c="dimmed">
+              All client applications are operating within configured rate thresholds.
+            </Text>
           </Stack>
         )}
       </Paper>
