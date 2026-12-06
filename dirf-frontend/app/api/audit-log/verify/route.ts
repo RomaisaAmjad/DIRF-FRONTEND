@@ -1,12 +1,17 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { getAuditLedger, verifyAuditLedger } from "../../_lib/auditStore";
-import { getBackendUrl, readJsonResponse } from "../../_lib/backend";
+import { getBackendHeaders, readJsonResponse } from "../../_lib/backend";
+import { buildForwardedBackendUrl } from "../../_lib/auditProxy";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
+  const authorization = request.headers.get("authorization");
+  const headers = authorization ? { Authorization: authorization } : getBackendHeaders(false);
+
   try {
-    const response = await fetch(getBackendUrl("/api/audit-log"), {
+    const response = await fetch(buildForwardedBackendUrl(request, "/api/audit-log"), {
+      headers,
       cache: "no-store",
-      signal: AbortSignal.timeout(4000),
+      signal: AbortSignal.timeout(8000),
     });
 
     if (response.ok) {

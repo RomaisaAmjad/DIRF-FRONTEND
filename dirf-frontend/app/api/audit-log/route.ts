@@ -1,31 +1,29 @@
-import { NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getAuditLedger, verifyAuditLedger } from "../_lib/auditStore";
-import { getBackendUrl, readJsonResponse } from "../_lib/backend";
+import { proxyAuditEndpoint } from "../_lib/auditProxy";
+import { paginateLocalArray } from "../../lib/pagination";
 
-export async function GET() {
-  try {
-    const response = await fetch(getBackendUrl("/api/audit-log"), {
-      cache: "no-store",
-      signal: AbortSignal.timeout(2000),
-    });
+export async function GET(request: NextRequest) {
+  return proxyAuditEndpoint(
+    request,
+    "/api/audit-log",
+    (consentId, page, limit) => {
+      const allLogs = getAuditLedger();
+      const filtered = consentId
+        ? allLogs.filter((entry) => entry.entityId === consentId)
+        : allLogs;
+      const ordered = [...filtered].reverse();
+      const paged = paginateLocalArray(ordered, page, limit);
 
-    if (response.ok) {
-      const data = await readJsonResponse(response);
-      if (data && typeof data === "object" && "logs" in data && Array.isArray(data.logs) && data.logs.length > 0) {
-        return NextResponse.json({ ...data, source: "backend" });
-      }
-    } else {
-      console.warn(`Audit backend responded with ${response.status}; using local audit entries.`);
-    }
-  } catch (error: unknown) {
-    console.warn("Audit backend unavailable; using the local audit ledger:", error);
-  }
-
-  const sessionLogs = getAuditLedger();
-  return NextResponse.json({
-    count: sessionLogs.length,
-    ...verifyAuditLedger(sessionLogs),
-    logs: sessionLogs,
-    source: "local",
-  });
+      return {
+        count: paged.items.length,
+        total: paged.total,
+        pagination: paged.pagination,
+        consentId,
+        ...verifyAuditLedger(allLogs),
+        logs: paged.items,
+      };
+    },
+    "Audit",
+  );
 }

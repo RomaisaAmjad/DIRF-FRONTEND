@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Alert,
@@ -8,6 +8,7 @@ import {
   Button,
   Divider,
   Group,
+  Pagination,
   Paper,
   Progress,
   SimpleGrid,
@@ -31,12 +32,16 @@ import {
 import { useAppStore, type ConsentRecordInfo } from "../store/useAppStore";
 import AppShellLayout from "../components/AppShellLayout";
 import PermissionDrawer from "../components/PermissionDrawer";
+import { buildScopedPaginatedUrl } from "../lib/pagination";
+
+const LEDGER_PAGE_SIZE = 10;
 
 type AuditEntry = {
   id: string | number;
   action: string;
   actorType?: string;
   hash?: string;
+  hashValid?: boolean;
   createdAt: string;
 };
 
@@ -135,7 +140,6 @@ export default function DashboardPage() {
   const setPermissions = useAppStore((state) => state.setPermissions);
   const setConsentRecord = useAppStore((state) => state.setConsentRecord);
   const setSubjectId = useAppStore((state) => state.setSubjectId);
-  const mutationFetchStarted = useRef(false);
   const [userIdFromUrl, setUserIdFromUrl] = useState("");
   const [manageOpen, setManageOpen] = useState(false);
   const [statsLoading, setStatsLoading] = useState(true);
@@ -143,8 +147,14 @@ export default function DashboardPage() {
   const [alertCount, setAlertCount] = useState(0);
   const [auditCount24h, setAuditCount24h] = useState(0);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
+  const [auditPage, setAuditPage] = useState(1);
+  const [auditTotalPages, setAuditTotalPages] = useState(1);
+  const [auditTotal, setAuditTotal] = useState(0);
   const [auditSource, setAuditSource] = useState<"backend" | "local" | null>(null);
   const [mutationLogs, setMutationLogs] = useState<MutationEntry[]>([]);
+  const [mutationPage, setMutationPage] = useState(1);
+  const [mutationTotalPages, setMutationTotalPages] = useState(1);
+  const [mutationTotal, setMutationTotal] = useState(0);
   const [mutationSource, setMutationSource] = useState<"backend" | "local" | null>(null);
   const [mutationLoading, setMutationLoading] = useState(false);
   const [mutationError, setMutationError] = useState("");
@@ -152,6 +162,7 @@ export default function DashboardPage() {
   const [chainValid, setChainValid] = useState<boolean | null>(null);
   const [chainVerificationLoading, setChainVerificationLoading] = useState(false);
   const [royaltyState, setRoyaltyState] = useState<"idle" | "loading" | "available" | "unavailable">("idle");
+  const [consentLoaded, setConsentLoaded] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -160,7 +171,10 @@ export default function DashboardPage() {
       setUserIdFromUrl(params.get("userId") || params.get("subjectId") || "");
       const activeToken =
         token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
-      if (!activeToken) return;
+      if (!activeToken) {
+        setConsentLoaded(true);
+        return;
+      }
 
       void fetch("/api/consent", {
         headers: { Authorization: `Bearer ${activeToken}` },
@@ -168,6 +182,15 @@ export default function DashboardPage() {
         cache: "no-store",
       })
         .then(async (response) => {
+          if (response.status === 404) {
+            setConsentRecord(null);
+            setPermissions({
+              voiceVerification: false,
+              aiTraining: false,
+              commercialUse: false,
+            });
+            return;
+          }
           if (!response.ok) {
             throw new Error(`Consent service returned ${response.status}.`);
           }
@@ -218,6 +241,9 @@ export default function DashboardPage() {
         .catch((error: unknown) => {
           if (error instanceof DOMException && error.name === "AbortError") return;
           console.error("Failed to sync server permissions:", error);
+        })
+        .finally(() => {
+          setConsentLoaded(true);
         });
     }, 0);
     return () => {
@@ -226,24 +252,48 @@ export default function DashboardPage() {
     };
   }, [setConsentRecord, setPermissions, setSubjectId, subjectId, token]);
 
-  const loadMutationLogs = useCallback(async () => {
-    if (mutationFetchStarted.current) return;
-    mutationFetchStarted.current = true;
+  const activeConsentId = consentRecord?.id || null;
+
+  const loadMutationLogs = useCallback(async (pageToLoad = mutationPage) => {
+    if (!consentLoaded) return;
+    if (!activeConsentId) {
+      setMutationLogs([]);
+      setMutationTotal(0);
+      setMutationTotalPages(1);
+      setMutationSource(null);
+      setMutationError("");
+      setMutationLoading(false);
+      return;
+    }
     setMutationLoading(true);
     setMutationError("");
     try {
-      const response = await fetch("/api/audit-log/data-access", { cache: "no-store" });
+      const activeToken =
+        token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
+      const headers = activeToken ? { Authorization: `Bearer ${activeToken}` } : undefined;
+      const url = buildScopedPaginatedUrl("/api/audit-log/data-access", {
+        consentId: activeConsentId,
+        page: pageToLoad,
+        limit: LEDGER_PAGE_SIZE,
+      });
+      const response = await fetch(url, { headers, cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data?.error || "Failed to load forensic mutations.");
       setMutationLogs(Array.isArray(data.logs) ? data.logs : []);
+      if (isRecord(data.pagination)) {
+        setMutationTotalPages(Math.max(1, Number(data.pagination.totalPages) || 1));
+        setMutationTotal(Number(data.pagination.total) || 0);
+      } else {
+        setMutationTotalPages(1);
+        setMutationTotal(Array.isArray(data.logs) ? data.logs.length : 0);
+      }
       setMutationSource(data.source === "backend" || data.source === "local" ? data.source : null);
     } catch (error) {
-      mutationFetchStarted.current = false;
       setMutationError(error instanceof Error ? error.message : "Unable to load forensic mutations.");
     } finally {
       setMutationLoading(false);
     }
-  }, []);
+  }, [activeConsentId, consentLoaded, mutationPage, token]);
 
   const activeUserId = useMemo(
     () => userIdFromUrl || subjectId || consentRecord?.subjectId || "",
@@ -256,6 +306,7 @@ export default function DashboardPage() {
     : "Nov 28, 2027";
 
   const loadOverview = useCallback(async () => {
+    if (!consentLoaded) return;
     setStatsLoading(true);
     setOverviewError("");
     try {
@@ -269,7 +320,16 @@ export default function DashboardPage() {
               cache: "no-store",
             })
           : Promise.resolve(null),
-        fetch("/api/audit-log", { cache: "no-store" }),
+        activeConsentId
+          ? fetch(
+              buildScopedPaginatedUrl("/api/audit-log", {
+                consentId: activeConsentId,
+                page: auditPage,
+                limit: LEDGER_PAGE_SIZE,
+              }),
+              { headers, cache: "no-store" },
+            )
+          : Promise.resolve(null),
       ]);
       const failures: string[] = [];
       if (alertsResponse) {
@@ -284,16 +344,30 @@ export default function DashboardPage() {
       } else {
         setAlertCount(0);
       }
-      if (auditResponse.ok) {
+      if (!auditResponse) {
+        setAuditLogs([]);
+        setAuditCount24h(0);
+        setAuditTotalPages(1);
+        setAuditTotal(0);
+        setAuditSource(null);
+        setChainValid(null);
+      } else if (auditResponse.ok) {
         const data: unknown = await auditResponse.json();
         if (isRecord(data)) {
           if (Array.isArray(data.logs)) {
             const logs = data.logs.filter(isAuditEntry);
-            setAuditLogs(logs.slice(0, 5));
+            setAuditLogs(logs);
             const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
             setAuditCount24h(
               logs.filter((entry) => new Date(entry.createdAt).getTime() >= dayAgo).length,
             );
+          }
+          if (isRecord(data.pagination)) {
+            setAuditTotalPages(Math.max(1, Number(data.pagination.totalPages) || 1));
+            setAuditTotal(Number(data.pagination.total) || 0);
+          } else {
+            setAuditTotalPages(1);
+            setAuditTotal(Array.isArray(data.logs) ? data.logs.length : 0);
           }
           setAuditSource(data.source === "backend" || data.source === "local" ? data.source : null);
           setChainValid(typeof data.chainValid === "boolean" ? data.chainValid : null);
@@ -309,13 +383,21 @@ export default function DashboardPage() {
     } finally {
       setStatsLoading(false);
     }
-  }, [activeUserId, token]);
+  }, [activeConsentId, activeUserId, auditPage, consentLoaded, token]);
 
   const verifyChain = useCallback(async () => {
     setChainVerificationLoading(true);
     setOverviewError("");
     try {
-      const response = await fetch("/api/audit-log/verify", { cache: "no-store" });
+      const activeToken =
+        token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
+      const headers = activeToken ? { Authorization: `Bearer ${activeToken}` } : undefined;
+      const url = buildScopedPaginatedUrl("/api/audit-log/verify", {
+        consentId: activeConsentId,
+        page: auditPage,
+        limit: LEDGER_PAGE_SIZE,
+      });
+      const response = await fetch(url, { headers, cache: "no-store" });
       const data: unknown = await response.json();
       if (!response.ok || !isRecord(data) || !("chainValid" in data)) {
         throw new Error("Unable to verify the audit chain.");
@@ -330,12 +412,19 @@ export default function DashboardPage() {
     } finally {
       setChainVerificationLoading(false);
     }
-  }, []);
+  }, [activeConsentId, auditPage, token]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void loadOverview(), 0);
     return () => window.clearTimeout(timer);
   }, [loadOverview]);
+
+  useEffect(() => {
+    if (ledgerView === "mutations") {
+      const timer = window.setTimeout(() => void loadMutationLogs(mutationPage), 0);
+      return () => window.clearTimeout(timer);
+    }
+  }, [ledgerView, loadMutationLogs, mutationPage]);
 
   const checkRoyalties = async () => {
     setRoyaltyState("loading");
@@ -495,37 +584,54 @@ export default function DashboardPage() {
 
           <Tabs.Panel value="chain">
             {auditLogs.length ? (
-              <Table.ScrollContainer minWidth={650}>
-                <Table horizontalSpacing="md" verticalSpacing="sm">
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th>Receipt</Table.Th>
-                      <Table.Th>Event</Table.Th>
-                      <Table.Th>Actor</Table.Th>
-                      <Table.Th>Seal</Table.Th>
-                      <Table.Th>Time</Table.Th>
-                      <Table.Th>Integrity</Table.Th>
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {auditLogs.map((entry) => (
-                      <Table.Tr key={entry.id}>
-                        <Table.Td>#{entry.id}</Table.Td>
-                        <Table.Td>{entry.action}</Table.Td>
-                        <Table.Td>{entry.actorType || "identity_subject"}</Table.Td>
-                        <Table.Td ff="monospace" fz="xs">{entry.hash ? `${entry.hash.slice(0, 10)}…${entry.hash.slice(-6)}` : "—"}</Table.Td>
-                        <Table.Td>{new Date(entry.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Table.Td>
-                        <Table.Td>
-                          <Group gap={5} c={chainValid === false ? "red.7" : chainValid === true ? "success.7" : "dimmed"} wrap="nowrap">
-                            {chainValid === false ? <IconAlertCircle size={15} /> : chainValid === true ? <IconCheck size={15} /> : <IconClock size={15} />}
-                            <Text size="xs" fw={600}>{chainValid === false ? "Broken" : chainValid === true ? "Chained" : "Unverified"}</Text>
-                          </Group>
-                        </Table.Td>
+              <>
+                <Table.ScrollContainer minWidth={650}>
+                  <Table horizontalSpacing="md" verticalSpacing="sm">
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>Receipt</Table.Th>
+                        <Table.Th>Event</Table.Th>
+                        <Table.Th>Actor</Table.Th>
+                        <Table.Th>Seal</Table.Th>
+                        <Table.Th>Time</Table.Th>
+                        <Table.Th>Integrity</Table.Th>
                       </Table.Tr>
-                    ))}
-                  </Table.Tbody>
-                </Table>
-              </Table.ScrollContainer>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {auditLogs.map((entry) => {
+                        const entryValid =
+                          typeof entry.hashValid === "boolean" ? entry.hashValid : chainValid;
+                        return (
+                          <Table.Tr key={entry.id}>
+                            <Table.Td>#{entry.id}</Table.Td>
+                            <Table.Td>{entry.action}</Table.Td>
+                            <Table.Td>{entry.actorType || "identity_subject"}</Table.Td>
+                            <Table.Td ff="monospace" fz="xs">{entry.hash ? `${entry.hash.slice(0, 10)}…${entry.hash.slice(-6)}` : "—"}</Table.Td>
+                            <Table.Td>{new Date(entry.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Table.Td>
+                            <Table.Td>
+                              <Group gap={5} c={entryValid === false ? "red.7" : entryValid === true ? "success.7" : "dimmed"} wrap="nowrap">
+                                {entryValid === false ? <IconAlertCircle size={15} /> : entryValid === true ? <IconCheck size={15} /> : <IconClock size={15} />}
+                                <Text size="xs" fw={600}>{entryValid === false ? "Broken" : entryValid === true ? "Chained" : "Unverified"}</Text>
+                              </Group>
+                            </Table.Td>
+                          </Table.Tr>
+                        );
+                      })}
+                    </Table.Tbody>
+                  </Table>
+                </Table.ScrollContainer>
+                <Group justify="space-between" p="md" align="center">
+                  <Text size="xs" c="dimmed">
+                    Showing {auditLogs.length} of {auditTotal} entries
+                  </Text>
+                  <Pagination
+                    total={auditTotalPages}
+                    value={auditPage}
+                    onChange={setAuditPage}
+                    size="sm"
+                  />
+                </Group>
+              </>
             ) : (
               <Stack align="center" p="xl">
                 <IconClock size={22} color="var(--mantine-color-dimmed)" />
@@ -540,52 +646,65 @@ export default function DashboardPage() {
             {mutationLoading ? (
               <Text c="dimmed" ta="center" py="xl">Loading forensic mutations…</Text>
             ) : mutationLogs.length ? (
-              <Table.ScrollContainer minWidth={760}>
-                <Table horizontalSpacing="md" verticalSpacing="sm">
-                  <Table.Thead>
-                    <Table.Tr>
-                      <Table.Th>Timestamp</Table.Th>
-                      <Table.Th>Target table</Table.Th>
-                      <Table.Th>Operation</Table.Th>
-                      <Table.Th>Actor</Table.Th>
-                      <Table.Th>Snapshot diff</Table.Th>
-                    </Table.Tr>
-                  </Table.Thead>
-                  <Table.Tbody>
-                    {mutationLogs.map((entry) => {
-                      const operation = entry.operation?.toUpperCase();
-                      const OperationIcon = operation === "DELETE"
-                        ? IconTrash
-                        : operation === "UPDATE"
-                          ? IconPencil
-                          : IconPlus;
-                      const operationColor = operation === "DELETE"
-                        ? "red.7"
-                        : operation === "UPDATE"
-                          ? "brand.7"
-                          : "success.7";
-                      return (
-                        <Table.Tr key={entry.id}>
-                          <Table.Td>
-                            {entry.createdAt
-                              ? new Date(entry.createdAt).toLocaleString()
-                              : "—"}
-                          </Table.Td>
-                          <Table.Td>{entry.tableName || "—"}</Table.Td>
-                          <Table.Td>
-                            <Group gap={6} c={operationColor} wrap="nowrap">
-                              <OperationIcon size={15} />
-                              <Text size="sm" fw={600} c="inherit">{operation || "UNKNOWN"}</Text>
-                            </Group>
-                          </Table.Td>
-                          <Table.Td>{entry.actorType || entry.actorId || "system"}</Table.Td>
-                          <Table.Td>{mutationSummary(entry)}</Table.Td>
-                        </Table.Tr>
-                      );
-                    })}
-                  </Table.Tbody>
-                </Table>
-              </Table.ScrollContainer>
+              <>
+                <Table.ScrollContainer minWidth={760}>
+                  <Table horizontalSpacing="md" verticalSpacing="sm">
+                    <Table.Thead>
+                      <Table.Tr>
+                        <Table.Th>Timestamp</Table.Th>
+                        <Table.Th>Target table</Table.Th>
+                        <Table.Th>Operation</Table.Th>
+                        <Table.Th>Actor</Table.Th>
+                        <Table.Th>Snapshot diff</Table.Th>
+                      </Table.Tr>
+                    </Table.Thead>
+                    <Table.Tbody>
+                      {mutationLogs.map((entry) => {
+                        const operation = entry.operation?.toUpperCase();
+                        const OperationIcon = operation === "DELETE"
+                          ? IconTrash
+                          : operation === "UPDATE"
+                            ? IconPencil
+                            : IconPlus;
+                        const operationColor = operation === "DELETE"
+                          ? "red.7"
+                          : operation === "UPDATE"
+                            ? "brand.7"
+                            : "success.7";
+                        return (
+                          <Table.Tr key={entry.id}>
+                            <Table.Td>
+                              {entry.createdAt
+                                ? new Date(entry.createdAt).toLocaleString()
+                                : "—"}
+                            </Table.Td>
+                            <Table.Td>{entry.tableName || "—"}</Table.Td>
+                            <Table.Td>
+                              <Group gap={6} c={operationColor} wrap="nowrap">
+                                <OperationIcon size={15} />
+                                <Text size="sm" fw={600} c="inherit">{operation || "UNKNOWN"}</Text>
+                              </Group>
+                            </Table.Td>
+                            <Table.Td>{entry.actorType || entry.actorId || "system"}</Table.Td>
+                            <Table.Td>{mutationSummary(entry)}</Table.Td>
+                          </Table.Tr>
+                        );
+                      })}
+                    </Table.Tbody>
+                  </Table>
+                </Table.ScrollContainer>
+                <Group justify="space-between" p="md" align="center">
+                  <Text size="xs" c="dimmed">
+                    Showing {mutationLogs.length} of {mutationTotal} mutations
+                  </Text>
+                  <Pagination
+                    total={mutationTotalPages}
+                    value={mutationPage}
+                    onChange={setMutationPage}
+                    size="sm"
+                  />
+                </Group>
+              </>
             ) : (
               <Stack align="center" p="xl">
                 <IconClock size={22} color="var(--mantine-color-dimmed)" />
@@ -593,7 +712,7 @@ export default function DashboardPage() {
                   {mutationError ? "Forensic mutations could not be loaded." : "No forensic mutations have been recorded yet."}
                 </Text>
                 {mutationError && (
-                  <Button variant="default" size="xs" onClick={() => void loadMutationLogs()}>
+                  <Button variant="default" size="xs" onClick={() => void loadMutationLogs(mutationPage)}>
                     Try again
                   </Button>
                 )}

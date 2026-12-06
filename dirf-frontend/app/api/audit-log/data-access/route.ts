@@ -1,30 +1,27 @@
-import { NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 import { getMutationLedger } from "../../_lib/auditStore";
-import { getBackendUrl, readJsonResponse } from "../../_lib/backend";
+import { proxyAuditEndpoint } from "../../_lib/auditProxy";
+import { paginateLocalArray } from "../../../lib/pagination";
 
-export async function GET() {
-  try {
-    const response = await fetch(getBackendUrl("/api/audit-log/data-access"), {
-      cache: "no-store",
-      signal: AbortSignal.timeout(2000),
-    });
+export async function GET(request: NextRequest) {
+  return proxyAuditEndpoint(
+    request,
+    "/api/audit-log/data-access",
+    (consentId, page, limit) => {
+      const allMutations = getMutationLedger();
+      const filtered = consentId
+        ? allMutations.filter((entry) => entry.recordId === consentId)
+        : allMutations;
+      const paged = paginateLocalArray(filtered, page, limit);
 
-    if (response.ok) {
-      const data = await readJsonResponse(response);
-      if (data && typeof data === "object" && "logs" in data && Array.isArray(data.logs) && data.logs.length > 0) {
-        return NextResponse.json({ ...data, source: "backend" });
-      }
-    } else {
-      console.warn(`Audit mutation backend responded with ${response.status}; using local mutations.`);
-    }
-  } catch (error: unknown) {
-    console.warn("Audit mutation backend unavailable; using local mutations:", error);
-  }
-
-  const sessionMutations = getMutationLedger();
-  return NextResponse.json({
-    count: sessionMutations.length,
-    logs: sessionMutations,
-    source: "local",
-  });
+      return {
+        count: paged.items.length,
+        total: paged.total,
+        pagination: paged.pagination,
+        consentId,
+        logs: paged.items,
+      };
+    },
+    "Audit mutation",
+  );
 }
