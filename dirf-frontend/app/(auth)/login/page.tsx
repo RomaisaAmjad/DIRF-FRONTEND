@@ -45,7 +45,7 @@ export default function LoginPage() {
       const username = fullName || email.split("@")[0] || "User";
       setUserData({ name: username, email });
       login(username, email, token, subjectId, rememberMe);
-      router.push("/consent");
+      router.push("/dashboard");
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Unable to sign in.");
     } finally {

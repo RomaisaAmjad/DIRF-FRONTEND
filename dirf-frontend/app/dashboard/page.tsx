@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Alert,
   Box,
@@ -31,7 +32,6 @@ import {
 } from "@tabler/icons-react";
 import { useAppStore, type ConsentRecordInfo } from "../store/useAppStore";
 import AppShellLayout from "../components/AppShellLayout";
-import PermissionDrawer from "../components/PermissionDrawer";
 import { buildScopedPaginatedUrl } from "../lib/pagination";
 
 const LEDGER_PAGE_SIZE = 10;
@@ -133,6 +133,7 @@ function MetricCard({
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const permissions = useAppStore((state) => state.permissions);
   const consentRecord = useAppStore((state) => state.consentRecord);
   const subjectId = useAppStore((state) => state.subjectId);
@@ -140,8 +141,8 @@ export default function DashboardPage() {
   const setPermissions = useAppStore((state) => state.setPermissions);
   const setConsentRecord = useAppStore((state) => state.setConsentRecord);
   const setSubjectId = useAppStore((state) => state.setSubjectId);
+  const logout = useAppStore((state) => state.logout);
   const [userIdFromUrl, setUserIdFromUrl] = useState("");
-  const [manageOpen, setManageOpen] = useState(false);
   const [statsLoading, setStatsLoading] = useState(true);
   const [overviewError, setOverviewError] = useState("");
   const [alertCount, setAlertCount] = useState(0);
@@ -182,6 +183,11 @@ export default function DashboardPage() {
         cache: "no-store",
       })
         .then(async (response) => {
+          if (response.status === 401) {
+            logout();
+            router.replace("/login");
+            return;
+          }
           if (response.status === 404) {
             setConsentRecord(null);
             setPermissions({
@@ -250,7 +256,7 @@ export default function DashboardPage() {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [setConsentRecord, setPermissions, setSubjectId, subjectId, token]);
+  }, [logout, router, setConsentRecord, setPermissions, setSubjectId, subjectId, token]);
 
   const activeConsentId = consentRecord?.id || null;
 
@@ -420,6 +426,17 @@ export default function DashboardPage() {
   }, [loadOverview]);
 
   useEffect(() => {
+    const handleConsentUpdated = () => {
+      void loadOverview();
+      if (ledgerView === "mutations") {
+        void loadMutationLogs(mutationPage);
+      }
+    };
+    window.addEventListener("aegis:consent-updated", handleConsentUpdated);
+    return () => window.removeEventListener("aegis:consent-updated", handleConsentUpdated);
+  }, [ledgerView, loadMutationLogs, loadOverview, mutationPage]);
+
+  useEffect(() => {
     if (ledgerView === "mutations") {
       const timer = window.setTimeout(() => void loadMutationLogs(mutationPage), 0);
       return () => window.clearTimeout(timer);
@@ -474,7 +491,6 @@ export default function DashboardPage() {
                   : `Consent is valid until ${expiryDate}.`}
               </Text>
             </Stack>
-            <Button variant="default" onClick={() => setManageOpen(true)}>Manage consent</Button>
           </Group>
           <Stack gap={6} mt="lg">
             <Progress value={isProtected ? 35 : 0} color="brand" size="xs" />
@@ -721,14 +737,6 @@ export default function DashboardPage() {
           </Tabs.Panel>
         </Tabs>
       </Paper>
-
-      <PermissionDrawer
-        key={manageOpen ? `manage-${manageOpen}` : "closed"}
-        opened={manageOpen}
-        onClose={() => setManageOpen(false)}
-        mode="manage"
-        onUpdated={loadOverview}
-      />
     </AppShellLayout>
   );
 }

@@ -218,11 +218,14 @@ export async function PATCH(request: NextRequest) {
       };
   const status = action === "revoke" ? "revoked" : "granted";
   const authorization = request.headers.get("authorization");
-  const permissionChanges = {
+  const permissionChanges: Record<string, unknown> = {
     allowVoiceVerification: permissions.voice,
     allowAiTraining: permissions.ai,
     allowCommercialUse: permissions.comm,
   };
+  if (typeof body.expiresAt === "string" && body.expiresAt.trim() !== "") {
+    permissionChanges.expiresAt = body.expiresAt.trim();
+  }
   const newData = { status, ...permissionChanges };
   const endpoint = action === "revoke"
     ? `/api/consent/${encodeURIComponent(body.consentId)}/revoke`

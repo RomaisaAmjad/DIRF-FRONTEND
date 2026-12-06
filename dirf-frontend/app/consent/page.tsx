@@ -1,12 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Alert,
   Anchor,
   Button,
-  FileButton,
   Group,
   Paper,
   Select,
@@ -21,11 +20,10 @@ import {
   IconAlertCircle,
   IconCheck,
   IconFingerprint,
-  IconMicrophone,
-  IconUpload,
 } from "@tabler/icons-react";
 import { useAppStore, type ConsentRecordInfo } from "@/app/store/useAppStore";
 import { PermissionCard } from "../components/PermissionCard";
+import { VoiceCaptureField } from "../components/VoiceCaptureField";
 
 const durationOptions = [
   { value: "30", label: "30 days" },
@@ -33,49 +31,6 @@ const durationOptions = [
   { value: "365", label: "1 year" },
   { value: "730", label: "2 years" },
 ];
-
-const audioTypes: Record<string, string> = {
-  wav: "audio/wav",
-  mp3: "audio/mpeg",
-  flac: "audio/flac",
-  ogg: "audio/ogg",
-};
-
-function audioBufferToWav(audioBuffer: AudioBuffer): Blob {
-  const frameCount = audioBuffer.length;
-  const wavBuffer = new ArrayBuffer(44 + frameCount * 2);
-  const view = new DataView(wavBuffer);
-  const channels = Array.from({ length: audioBuffer.numberOfChannels }, (_, index) =>
-    audioBuffer.getChannelData(index),
-  );
-  const writeText = (offset: number, value: string) => {
-    for (let index = 0; index < value.length; index += 1) {
-      view.setUint8(offset + index, value.charCodeAt(index));
-    }
-  };
-
-  writeText(0, "RIFF");
-  view.setUint32(4, 36 + frameCount * 2, true);
-  writeText(8, "WAVE");
-  writeText(12, "fmt ");
-  view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true);
-  view.setUint16(22, 1, true);
-  view.setUint32(24, audioBuffer.sampleRate, true);
-  view.setUint32(28, audioBuffer.sampleRate * 2, true);
-  view.setUint16(32, 2, true);
-  view.setUint16(34, 16, true);
-  writeText(36, "data");
-  view.setUint32(40, frameCount * 2, true);
-
-  for (let frame = 0; frame < frameCount; frame += 1) {
-    const sample = channels.reduce((sum, channel) => sum + channel[frame], 0) / channels.length;
-    const clipped = Math.max(-1, Math.min(1, sample));
-    view.setInt16(44 + frame * 2, clipped < 0 ? clipped * 0x8000 : clipped * 0x7fff, true);
-  }
-
-  return new Blob([wavBuffer], { type: "audio/wav" });
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -112,102 +67,59 @@ export default function ConsentPage() {
   const [fullName, setFullName] = useState(userName !== "Alex Morgan" ? userName : "");
   const [email, setEmail] = useState(userEmail !== "alex.morgan@company.com" ? userEmail : "");
   const [permissions, setLocalPermissions] = useState({
-    voiceVerification: true,
+    voiceVerification: false,
     aiTraining: false,
-    commercialUse: true,
+    commercialUse: false,
   });
   const [duration, setDuration] = useState("365");
   const [voiceFile, setVoiceFile] = useState<File | null>(null);
-  const [voiceFileName, setVoiceFileName] = useState("");
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [isRecording, setIsRecording] = useState(false);
+  const [alreadyEnrolled, setAlreadyEnrolled] = useState(false);
+  const [enrolledSubjectId, setEnrolledSubjectId] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [createdConsent, setCreatedConsent] = useState<ConsentRecordInfo | null>(null);
   const [currentTime, setCurrentTime] = useState(0);
-  const mediaRecorder = useRef<MediaRecorder | null>(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      const savedToken = localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
-      if (!token && !savedToken) router.replace("/login");
-      else setAuthChecked(true);
+      const savedToken = token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
+      if (!savedToken) {
+        router.replace("/login");
+        return;
+      }
+
       setCurrentTime(Date.now());
+      void fetch("/api/consent", {
+        headers: { Authorization: `Bearer ${savedToken}` },
+        signal: controller.signal,
+        cache: "no-store",
+      })
+        .then(async (response) => {
+          if (!response.ok) return;
+          const data: unknown = await response.json();
+          if (isRecord(data) && typeof data.subjectId === "string" && data.subjectId) {
+            setAlreadyEnrolled(true);
+            setEnrolledSubjectId(data.subjectId);
+            setSubjectId(data.subjectId);
+            setStep(1);
+          }
+        })
+        .catch((err: unknown) => {
+          if (err instanceof DOMException && err.name === "AbortError") return;
+        })
+        .finally(() => {
+          setAuthChecked(true);
+        });
     }, 0);
-    return () => window.clearTimeout(timer);
-  }, [router, token]);
-
-  useEffect(() => {
     return () => {
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      window.clearTimeout(timer);
+      controller.abort();
     };
-  }, [audioUrl]);
-
-  useEffect(() => {
-    return () => mediaRecorder.current?.stream.getTracks().forEach((track) => track.stop());
-  }, []);
-
-  const setAudioFile = (file: File | null) => {
-    if (!file) return;
-    const extension = file.name.split(".").pop()?.toLowerCase() || "";
-    if (!audioTypes[extension] || file.size === 0 || file.size > 25 * 1024 * 1024) {
-      setError("Choose a non-empty WAV, MP3, FLAC, or OGG file no larger than 25 MB.");
-      return;
-    }
-
-    const normalizedFile = new File([file], file.name, { type: audioTypes[extension] });
-    setVoiceFile(normalizedFile);
-    setVoiceFileName(normalizedFile.name);
-    setAudioUrl(URL.createObjectURL(normalizedFile));
-    setError("");
-  };
-
-  const toggleRecording = async () => {
-    if (isRecording) {
-      mediaRecorder.current?.stop();
-      setIsRecording(false);
-      return;
-    }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      const chunks: BlobPart[] = [];
-      mediaRecorder.current = recorder;
-      recorder.ondataavailable = (event) => {
-        if (event.data.size) chunks.push(event.data);
-      };
-      recorder.onstop = async () => {
-        stream.getTracks().forEach((track) => track.stop());
-        setIsRecording(false);
-        const audioContext = new AudioContext();
-        try {
-          const recordedBlob = new Blob(chunks, { type: recorder.mimeType || "audio/webm" });
-          const decoded = await audioContext.decodeAudioData(await recordedBlob.arrayBuffer());
-          const file = new File(
-            [audioBufferToWav(decoded)],
-            `voice-recording-${Date.now()}.wav`,
-            { type: "audio/wav" },
-          );
-          setAudioFile(file);
-        } catch (recordError) {
-          console.error("Could not convert recorded audio to WAV:", recordError);
-          setError("The recording could not be converted to WAV. Upload an audio file instead.");
-        } finally {
-          await audioContext.close();
-        }
-      };
-      recorder.start();
-      setIsRecording(true);
-      setError("");
-    } catch (recordError) {
-      console.error("Microphone recording failed:", recordError);
-      setError("Microphone access is unavailable. Allow microphone access or upload an audio file.");
-    }
-  };
+  }, [router, setSubjectId, token]);
 
   const submitConsent = async () => {
-    if (!voiceFile) {
+    if (!alreadyEnrolled && !voiceFile) {
       setError("Record or upload a voice sample before granting consent.");
       setStep(0);
       return;
@@ -228,17 +140,50 @@ export default function ConsentPage() {
 
     setIsSubmitting(true);
     setError("");
-    const formData = new FormData();
-    formData.append("file", voiceFile);
-    formData.append("allowVoiceVerification", String(permissions.voiceVerification));
-    formData.append("allowAiTraining", String(permissions.aiTraining));
-    formData.append("allowCommercialUse", String(permissions.commercialUse));
-    formData.append(
-      "expiresAt",
-      new Date(Date.now() + Number(duration) * 24 * 60 * 60 * 1000).toISOString(),
-    );
+    const expiresAtIso = new Date(Date.now() + Number(duration) * 24 * 60 * 60 * 1000).toISOString();
 
     try {
+      if (alreadyEnrolled && enrolledSubjectId) {
+        const response = await fetch("/api/consent", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${activeToken}`,
+          },
+          body: JSON.stringify({
+            subjectId: enrolledSubjectId,
+            allowVoiceVerification: permissions.voiceVerification,
+            allowAiTraining: permissions.aiTraining,
+            allowCommercialUse: permissions.commercialUse,
+            expiresAt: expiresAtIso,
+          }),
+        });
+        const data: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          const message = isRecord(data) && typeof data.error === "string"
+            ? data.error
+            : "Failed to create new permission.";
+          throw new Error(message);
+        }
+        if (!isRecord(data) || !isRecord(data.record)) {
+          throw new Error("Consent service returned an invalid consent record.");
+        }
+        const record = toConsentRecord(data.record, enrolledSubjectId);
+        setCreatedConsent(record);
+        setPermissions(permissions);
+        setConsentRecord(record);
+        setStep(3);
+        return;
+      }
+
+      if (!voiceFile) return;
+      const formData = new FormData();
+      formData.append("file", voiceFile);
+      formData.append("allowVoiceVerification", String(permissions.voiceVerification));
+      formData.append("allowAiTraining", String(permissions.aiTraining));
+      formData.append("allowCommercialUse", String(permissions.commercialUse));
+      formData.append("expiresAt", expiresAtIso);
+
       const response = await fetch("/api/consent/enroll", {
         method: "POST",
         headers: { Authorization: `Bearer ${activeToken}` },
@@ -336,39 +281,11 @@ export default function ConsentPage() {
                   <TextInput label="Full name" value={fullName} onChange={(event) => setFullName(event.currentTarget.value)} required />
                   <TextInput label="Email address" type="email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} required />
                 </SimpleGrid>
-                <Paper p="md" bg="gray.0">
-                  <Stack gap="sm">
-                    <Group gap="xs">
-                      <IconMicrophone size={20} color="var(--mantine-color-brand-7)" />
-                      <Text fw={600}>Voice enrollment</Text>
-                    </Group>
-                    <Text size="sm" c="dimmed">
-                      Your audio is processed to create a voiceprint. The original recording is not stored.
-                    </Text>
-                    <Group>
-                      <Button
-                        variant={isRecording ? "light" : "default"}
-                        color={isRecording ? "red" : "brand"}
-                        leftSection={<IconMicrophone size={16} />}
-                        onClick={toggleRecording}
-                      >
-                        {isRecording ? "Stop recording" : "Record sample"}
-                      </Button>
-                      <FileButton
-                        onChange={setAudioFile}
-                        accept=".wav,.mp3,.flac,.ogg,audio/wav,audio/mpeg,audio/flac,audio/ogg"
-                      >
-                        {(props) => (
-                          <Button {...props} variant="default" leftSection={<IconUpload size={16} />}>
-                            Upload audio
-                          </Button>
-                        )}
-                      </FileButton>
-                    </Group>
-                    {voiceFileName && <Text size="sm" c="success.7">{voiceFileName}</Text>}
-                    {audioUrl && <audio controls src={audioUrl} style={{ width: "100%" }} />}
-                  </Stack>
-                </Paper>
+                <VoiceCaptureField
+                  file={voiceFile}
+                  onFileChange={setVoiceFile}
+                  onError={setError}
+                />
                 <Group justify="flex-end">
                   <Button
                     onClick={() => {
@@ -390,6 +307,11 @@ export default function ConsentPage() {
 
             {step === 1 && (
               <Stack gap="md">
+                {alreadyEnrolled && (
+                  <Alert color="brand" title="Identity & voiceprint already enrolled">
+                    Create a new permission policy below, or use Manage Consent on the dashboard to update your voiceprint or expiry date.
+                  </Alert>
+                )}
                 <PermissionCard
                   permission="voiceVerification"
                   checked={permissions.voiceVerification}
@@ -420,8 +342,10 @@ export default function ConsentPage() {
                     />
                   </Group>
                 </Paper>
-                <Group justify="space-between">
-                  <Button variant="default" onClick={() => setStep(0)}>Back</Button>
+                <Group justify={alreadyEnrolled ? "flex-end" : "space-between"}>
+                  {!alreadyEnrolled && (
+                    <Button variant="default" onClick={() => setStep(0)}>Back</Button>
+                  )}
                   <Button
                     onClick={() => {
                       if (!Object.values(permissions).some(Boolean)) {
