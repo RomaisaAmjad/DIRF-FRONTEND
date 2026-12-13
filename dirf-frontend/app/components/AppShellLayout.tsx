@@ -27,7 +27,6 @@ import {
   IconHistory,
   IconLicense,
   IconListCheck,
-  IconPlus,
   IconSearch,
   IconSettings,
   IconLogout,
@@ -41,6 +40,7 @@ const mainNavigation = [
   { label: "Provenance tags", href: "/ownership-tag", icon: IconLicense },
   { label: "AI training gate", href: "/training-authorization", icon: IconListCheck },
   { label: "Behavioral memory", href: "/behavioral-memory", icon: IconHistory },
+  { label: "User memory", href: "/user-memory", icon: IconFingerprint },
   { label: "Asset Rights", href: "/asset-rights", icon: IconActivity },
   { label: "Royalty Ledger", href: "/royalties", icon: IconHistory },
 ];
@@ -127,12 +127,12 @@ export default function AppShellLayout({
             />
             <Group gap="sm" wrap="nowrap">
               <Button
-                leftSection={<IconPlus size={16} />}
+                leftSection={<IconSettings size={16} />}
                 onClick={() => setPermissionDrawerOpen(true)}
                 size="sm"
                 visibleFrom="xs"
               >
-                New permission
+                Manage permissions
               </Button>
               <Menu position="bottom-end" withinPortal>
                 <Menu.Target>
@@ -161,13 +161,13 @@ export default function AppShellLayout({
           <Stack gap={18} h="100%" justify="space-between">
             <Stack gap={18}>
               <Button
-                leftSection={<IconPlus size={16} />}
+                leftSection={<IconSettings size={16} />}
                 onClick={() => setPermissionDrawerOpen(true)}
                 hiddenFrom="xs"
                 fullWidth
                 size="sm"
               >
-                New permission
+                Manage permissions
               </Button>
               <Stack gap={4}>
                 <Text size="xs" fw={700} c="dimmed" px="sm" mb={2}>Protection</Text>
@@ -243,6 +243,7 @@ export default function AppShellLayout({
         key={permissionDrawerOpen ? `open-${permissionDrawerOpen}` : "closed"}
         opened={permissionDrawerOpen}
         onClose={() => setPermissionDrawerOpen(false)}
+        mode="manage"
       />
     </>
   );
