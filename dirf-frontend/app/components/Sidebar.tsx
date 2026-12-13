@@ -19,6 +19,7 @@ export default function Sidebar({ active = "" }: SidebarProps) {
     { icon: "gavel", label: "Provenance Tags", href: "/ownership-tag" },
     { icon: "fact_check", label: "AI Training Gate", href: "/training-authorization" },
     { icon: "policy", label: "Framework Rights", href: "/asset-rights" },
+    { icon: "payments", label: "Royalty Ledger", href: "/royalties" },
   ];
 
   return (

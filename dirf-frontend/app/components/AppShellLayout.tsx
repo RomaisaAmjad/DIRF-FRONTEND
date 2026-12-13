@@ -42,6 +42,7 @@ const mainNavigation = [
   { label: "Behavioral memory", href: "/behavioral-memory", icon: IconHistory },
   { label: "User memory", href: "/user-memory", icon: IconFingerprint },
   { label: "Asset Rights", href: "/asset-rights", icon: IconActivity },
+  { label: "Royalty Ledger", href: "/royalties", icon: IconHistory },
 ];
 
 const comingSoon = [

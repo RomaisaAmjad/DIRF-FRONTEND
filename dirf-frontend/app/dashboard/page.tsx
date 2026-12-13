@@ -21,7 +21,6 @@ import {
   Title,
 } from "@mantine/core";
 import {
-  IconAlertTriangle,
   IconAlertCircle,
   IconCheck,
   IconClock,
@@ -32,6 +31,8 @@ import {
 } from "@tabler/icons-react";
 import { useAppStore, type ConsentRecordInfo } from "../store/useAppStore";
 import AppShellLayout from "../components/AppShellLayout";
+import PermissionDrawer from "../components/PermissionDrawer";
+import RoyaltyLedgerCard from "../components/RoyaltyLedgerCard";
 import { buildScopedPaginatedUrl } from "../lib/pagination";
 
 const LEDGER_PAGE_SIZE = 10;
@@ -162,7 +163,6 @@ export default function DashboardPage() {
   const [ledgerView, setLedgerView] = useState<"chain" | "mutations">("chain");
   const [chainValid, setChainValid] = useState<boolean | null>(null);
   const [chainVerificationLoading, setChainVerificationLoading] = useState(false);
-  const [royaltyState, setRoyaltyState] = useState<"idle" | "loading" | "available" | "unavailable">("idle");
   const [consentLoaded, setConsentLoaded] = useState(false);
 
   useEffect(() => {
@@ -443,17 +443,6 @@ export default function DashboardPage() {
     }
   }, [ledgerView, loadMutationLogs, mutationPage]);
 
-  const checkRoyalties = async () => {
-    setRoyaltyState("loading");
-    try {
-      const response = await fetch(`/api/royalties?subjectId=${encodeURIComponent(activeUserId)}`);
-      setRoyaltyState(response.ok ? "available" : "unavailable");
-    } catch (error) {
-      console.error("Failed to check royalties service:", error);
-      setRoyaltyState("unavailable");
-    }
-  };
-
   const ledgerSource = ledgerView === "mutations" ? mutationSource : auditSource;
   const ledgerSourceText = ledgerSource === "local"
     ? "Showing process-local records."
@@ -549,21 +538,7 @@ export default function DashboardPage() {
             </Group>
           }
         />
-        <Paper p="md" mih={120}>
-          <Text size="xs" fw={600} c="dimmed" mb="xs">Royalties</Text>
-          <Group gap={6} c={royaltyState === "available" ? "success.7" : "yellow.8"}>
-            {royaltyState === "available" ? <IconCheck size={16} /> : <IconAlertTriangle size={16} />}
-            <Text fw={600} size="sm">
-              {royaltyState === "available" ? "Service available" : royaltyState === "loading" ? "Checking service…" : "Service unavailable"}
-            </Text>
-          </Group>
-          <Text size="xs" c="dimmed" mt={4}>
-            {royaltyState === "available" ? "Royalty service is responding." : "Backend integration is pending."}
-          </Text>
-          <Button size="xs" variant="default" mt="xs" onClick={checkRoyalties} loading={royaltyState === "loading"}>
-            Check again
-          </Button>
-        </Paper>
+        <RoyaltyLedgerCard />
       </SimpleGrid>
 
       <Paper p={0}>

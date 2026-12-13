@@ -41,10 +41,10 @@ export default function LoginPage() {
       if (!response.ok) {
         throw new Error(getAuthErrorMessage(data, "Invalid email or password"));
       }
-      const { token, subjectId, fullName } = getAuthCredentials(data);
+      const { token, subjectId, fullName, role } = getAuthCredentials(data);
       const username = fullName || email.split("@")[0] || "User";
       setUserData({ name: username, email });
-      login(username, email, token, subjectId, rememberMe);
+      login(username, email, token, subjectId, rememberMe, role);
       router.push("/dashboard");
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Unable to sign in.");
