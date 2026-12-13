@@ -24,6 +24,10 @@ export async function POST(request: NextRequest) {
   backendFormData.append("file", file, file.name);
   backendFormData.append("isCommercial", String(formData.get("isCommercial") === "true"));
 
+  const idempotencyKey = request.headers.get("Idempotency-Key");
+  const backendHeaders = getBackendHeaders();
+  if (idempotencyKey) backendHeaders["Idempotency-Key"] = idempotencyKey;
+
   const subjectId = formData.get("subjectId");
   if (typeof subjectId === "string" && subjectId) {
     backendFormData.append("subjectId", subjectId);
@@ -32,7 +36,7 @@ export async function POST(request: NextRequest) {
   try {
     const response = await fetch(getBackendUrl("/api/clone-detection/verify"), {
       method: "POST",
-      headers: getBackendHeaders(),
+      headers: backendHeaders,
       body: backendFormData,
       signal: AbortSignal.timeout(120000),
       cache: "no-store",

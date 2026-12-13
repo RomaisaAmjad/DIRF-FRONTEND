@@ -51,9 +51,9 @@ export default function SignupPage() {
       if (!response.ok) {
         throw new Error(getAuthErrorMessage(data, "Failed to create account"));
       }
-      const { token, subjectId } = getAuthCredentials(data);
+      const { token, subjectId, role } = getAuthCredentials(data);
       setUserData({ name: fullName, email });
-      login(fullName, email, token, subjectId);
+      login(fullName, email, token, subjectId, true, role);
       router.push("/consent");
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Unable to create account.");

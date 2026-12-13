@@ -42,6 +42,7 @@ const mainNavigation = [
   { label: "AI training gate", href: "/training-authorization", icon: IconListCheck },
   { label: "Behavioral memory", href: "/behavioral-memory", icon: IconHistory },
   { label: "Asset Rights", href: "/asset-rights", icon: IconActivity },
+  { label: "Royalty Ledger", href: "/royalties", icon: IconHistory },
 ];
 
 const comingSoon = [

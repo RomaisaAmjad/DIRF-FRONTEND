@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { UserRole } from "../lib/authResponse";
 
 export type PermissionsState = {
   voiceVerification: boolean;
@@ -22,11 +23,19 @@ export type ConsentRecordInfo = {
 type AppState = {
   userName: string;
   userEmail: string;
+  userRole: UserRole;
   subjectId: string;
   token: string | null;
   consentRecord: ConsentRecordInfo | null;
   permissions: PermissionsState;
-  login: (name: string, email?: string, token?: string, subjectId?: string, rememberMe?: boolean) => void;
+  login: (
+    name: string,
+    email?: string,
+    token?: string,
+    subjectId?: string,
+    rememberMe?: boolean,
+    role?: UserRole,
+  ) => void;
   logout: () => void;
   setUserData: (data: { name?: string; email?: string }) => void;
   setPermissions: (permissions: Partial<PermissionsState>) => void;
@@ -37,6 +46,7 @@ type AppState = {
 export const useAppStore = create<AppState>((set) => ({
   userName: "Alex Morgan",
   userEmail: "alex.morgan@company.com",
+  userRole: "identity_subject",
   subjectId: "",
   token: null,
   consentRecord: null,
@@ -45,10 +55,11 @@ export const useAppStore = create<AppState>((set) => ({
     aiTraining: false,
     commercialUse: false,
   },
-  login: (name: string, email?: string, token?: string, subjectId?: string, rememberMe = true) => {
+  login: (name: string, email?: string, token?: string, subjectId?: string, rememberMe = true, role = "identity_subject") => {
     set({
       userName: name,
       userEmail: email ?? "",
+      userRole: role,
       token: token || null,
       subjectId: subjectId || "",
       consentRecord: null,
@@ -57,23 +68,29 @@ export const useAppStore = create<AppState>((set) => ({
     if (typeof window !== "undefined") {
       localStorage.removeItem("accessToken");
       localStorage.removeItem("subjectId");
+      localStorage.removeItem("userRole");
       sessionStorage.removeItem("accessToken");
       sessionStorage.removeItem("subjectId");
+      sessionStorage.removeItem("userRole");
       const storage = rememberMe ? localStorage : sessionStorage;
       if (token) storage.setItem("accessToken", token);
       if (subjectId) storage.setItem("subjectId", subjectId);
+      storage.setItem("userRole", role);
     }
   },
   logout: () => {
     if (typeof window !== "undefined") {
       localStorage.removeItem("accessToken");
       localStorage.removeItem("subjectId");
+      localStorage.removeItem("userRole");
       sessionStorage.removeItem("accessToken");
       sessionStorage.removeItem("subjectId");
+      sessionStorage.removeItem("userRole");
     }
     set({
       userName: "",
       userEmail: "",
+      userRole: "identity_subject",
       subjectId: "",
       token: null,
       consentRecord: null,
