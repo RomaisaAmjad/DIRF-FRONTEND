@@ -30,10 +30,11 @@ describe("Auth & Session Handling", () => {
     expect(
       getAuthCredentials({
         token: "jwt-123",
-        user: { id: 42, subjectId: "sub-42", fullName: "Romaisa" },
+        user: { id: 42, role: "identity_subject", subjectId: "sub-42", fullName: "Romaisa" },
       }),
     ).toEqual({
       token: "jwt-123",
+      role: "identity_subject",
       subjectId: "sub-42",
       fullName: "Romaisa",
     });
@@ -43,6 +44,9 @@ describe("Auth & Session Handling", () => {
     );
     expect(() => getAuthCredentials({ token: "jwt", user: {} })).toThrow(
       "Authentication response did not include a valid user ID.",
+    );
+    expect(() => getAuthCredentials({ token: "jwt", user: { id: 1 } })).toThrow(
+      "Authentication response did not include a valid user role.",
     );
   });
 
@@ -74,7 +78,7 @@ describe("Auth & Session Handling", () => {
       new Response(
         JSON.stringify({
           token: "tok-login-1",
-          user: { id: "u-1", subjectId: "sub-login-1", fullName: "Romaisa Khan" },
+          user: { id: "u-1", role: "identity_subject", subjectId: "sub-login-1", fullName: "Romaisa Khan" },
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
