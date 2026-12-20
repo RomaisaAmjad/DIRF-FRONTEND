@@ -8,6 +8,7 @@ import {
   Anchor,
   Button,
   Checkbox,
+  Group,
   PasswordInput,
   Stack,
   TextInput,
@@ -72,19 +73,18 @@ export default function LoginPage() {
           value={password}
           onChange={(event) => setPassword(event.currentTarget.value)}
           required
-          rightSection={
-            <Anchor component={Link} href="/forgot-password" size="xs">
-              Forgot?
-            </Anchor>
-          }
-          rightSectionWidth={64}
         />
-        <Checkbox
-          label="Keep me signed in"
-          checked={rememberMe}
-          onChange={(event) => setRememberMe(event.currentTarget.checked)}
-          size="xs"
-        />
+        <Group justify="space-between" align="center">
+          <Checkbox
+            label="Keep me signed in"
+            checked={rememberMe}
+            onChange={(event) => setRememberMe(event.currentTarget.checked)}
+            size="xs"
+          />
+          <Anchor component={Link} href="/forgot-password" size="xs">
+            Forgot password?
+          </Anchor>
+        </Group>
         <Button type="submit" fullWidth loading={isLoading} size="md">Sign in</Button>
         <Anchor component={Link} href="/signup" size="sm" ta="center">
           New here? Create an account

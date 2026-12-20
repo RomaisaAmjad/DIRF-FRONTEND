@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
-  Badge,
   Button,
   Divider,
   Group,
@@ -28,7 +27,17 @@ import {
   IconShieldCheck,
   IconTrash,
 } from "@tabler/icons-react";
+import {
+  LuBan,
+  LuCircleAlert,
+  LuCircleCheck,
+  LuCircleX,
+  LuDollarSign,
+  LuShieldCheck,
+  LuShieldOff,
+} from "react-icons/lu";
 import AppShellLayout from "../components/AppShellLayout";
+import { StatusLabel } from "../components/StatusLabel";
 import { useAppStore } from "../store/useAppStore";
 
 const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/;
@@ -511,16 +520,15 @@ export default function AssetRightsPage() {
     <AppShellLayout>
       {/* Page Header */}
       <Stack gap={6}>
-        <Group gap="xs">
-          <Badge variant="light" color="brand" size="sm">Module 10</Badge>
+        <Group gap="md">
+          <StatusLabel icon={LuShieldCheck} label="Module 10" color="brand.7" tooltip="Asset Rights & Resale Governance" />
           {policy && (
-            <Badge
-              variant="light"
-              color={policy.status === "revoked" ? "red" : "success"}
-              size="sm"
-            >
-              {statusLabel}
-            </Badge>
+            <StatusLabel
+              icon={policy.status === "revoked" ? LuShieldOff : LuCircleCheck}
+              label={statusLabel}
+              color={policy.status === "revoked" ? "red.7" : "success.7"}
+              tooltip={policy.status === "revoked" ? "Policy is revoked" : "Policy is active"}
+            />
           )}
         </Group>
         <Title order={1} size={26}>Asset Rights &amp; Resale Policy</Title>
@@ -602,13 +610,12 @@ export default function AssetRightsPage() {
                 Specify the identity subject UUID to manage or verify policy rules. Actions require ownership of this subject.
               </Text>
             </Stack>
-            <Badge
-              variant="light"
-              color={validUuid ? "success" : "red"}
-              leftSection={validUuid ? <IconCheck size={12} /> : <IconAlertCircle size={12} />}
-            >
-              {validUuid ? "Valid UUID" : "Invalid UUID"}
-            </Badge>
+            <StatusLabel
+              icon={validUuid ? LuCircleCheck : LuCircleAlert}
+              label={validUuid ? "Valid UUID" : "Invalid UUID"}
+              color={validUuid ? "success.7" : "red.7"}
+              tooltip={validUuid ? "Subject UUID format is valid" : "Enter a valid UUID v4"}
+            />
           </Group>
           <TextInput
             label="Subject UUID"
@@ -778,33 +785,41 @@ export default function AssetRightsPage() {
                   <Table.Tr>
                     <Table.Td fw={600}>Resale</Table.Td>
                     <Table.Td>
-                      <Badge variant="light" color={policy.allowResale ? "success" : "gray"}>
-                        {policy.allowResale ? "Allowed" : "Denied"}
-                      </Badge>
+                      <StatusLabel
+                        icon={policy.allowResale ? LuCircleCheck : LuCircleX}
+                        label={policy.allowResale ? "Allowed" : "Denied"}
+                        color={policy.allowResale ? "success.7" : "gray.6"}
+                      />
                     </Table.Td>
                   </Table.Tr>
                   <Table.Tr>
                     <Table.Td fw={600}>Transfer</Table.Td>
                     <Table.Td>
-                      <Badge variant="light" color={policy.allowTransfer ? "success" : "gray"}>
-                        {policy.allowTransfer ? "Allowed" : "Denied"}
-                      </Badge>
+                      <StatusLabel
+                        icon={policy.allowTransfer ? LuCircleCheck : LuCircleX}
+                        label={policy.allowTransfer ? "Allowed" : "Denied"}
+                        color={policy.allowTransfer ? "success.7" : "gray.6"}
+                      />
                     </Table.Td>
                   </Table.Tr>
                   <Table.Tr>
                     <Table.Td fw={600}>Royalty Required</Table.Td>
                     <Table.Td>
-                      <Badge variant="light" color={policy.royaltyRequired ? "brand" : "gray"}>
-                        {policy.royaltyRequired ? "Yes" : "No"}
-                      </Badge>
+                      <StatusLabel
+                        icon={policy.royaltyRequired ? LuDollarSign : LuCircleX}
+                        label={policy.royaltyRequired ? "Yes" : "No"}
+                        color={policy.royaltyRequired ? "brand.7" : "gray.6"}
+                      />
                     </Table.Td>
                   </Table.Tr>
                   <Table.Tr>
                     <Table.Td fw={600}>Status</Table.Td>
                     <Table.Td>
-                      <Badge variant="light" color={policy.status === "revoked" ? "red" : "success"}>
-                        {policy.status === "revoked" ? "Revoked" : "Active"}
-                      </Badge>
+                      <StatusLabel
+                        icon={policy.status === "revoked" ? LuBan : LuCircleCheck}
+                        label={policy.status === "revoked" ? "Revoked" : "Active"}
+                        color={policy.status === "revoked" ? "red.7" : "success.7"}
+                      />
                     </Table.Td>
                   </Table.Tr>
                   <Table.Tr>
@@ -844,9 +859,11 @@ export default function AssetRightsPage() {
                   <Group justify="space-between">
                     <Text size="sm" fw={600}>Resale check</Text>
                     {resaleCheckResult && (
-                      <Badge color={resaleCheckResult.allowed ? "success" : "red"} variant="filled">
-                        {resaleCheckResult.allowed ? "ALLOWED" : "DENIED"}
-                      </Badge>
+                      <StatusLabel
+                        icon={resaleCheckResult.allowed ? LuCircleCheck : LuCircleX}
+                        label={resaleCheckResult.allowed ? "ALLOWED" : "DENIED"}
+                        color={resaleCheckResult.allowed ? "success.7" : "red.7"}
+                      />
                     )}
                   </Group>
                   <Button
@@ -876,9 +893,11 @@ export default function AssetRightsPage() {
                   <Group justify="space-between">
                     <Text size="sm" fw={600}>Transfer check</Text>
                     {transferCheckResult && (
-                      <Badge color={transferCheckResult.allowed ? "success" : "red"} variant="filled">
-                        {transferCheckResult.allowed ? "ALLOWED" : "DENIED"}
-                      </Badge>
+                      <StatusLabel
+                        icon={transferCheckResult.allowed ? LuCircleCheck : LuCircleX}
+                        label={transferCheckResult.allowed ? "ALLOWED" : "DENIED"}
+                        color={transferCheckResult.allowed ? "success.7" : "red.7"}
+                      />
                     )}
                   </Group>
                   <Button

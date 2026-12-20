@@ -7,7 +7,7 @@ export const theme = createTheme({
       "#f1f0ff",
       "#cac6f9ff",
       "#b1aeeeff",
-      "#aea9ff",
+      "#e3e1fdff",
       "#564cc1ff",
       "#5147c2ff",
       "#493eacff",
@@ -33,7 +33,7 @@ export const theme = createTheme({
     fontFamily: "Georgia, serif",
     fontWeight: "600",
   },
-  defaultRadius: "lg",
+  defaultRadius: "sm",
   spacing: {
     xs: rem(8),
     sm: rem(12),
@@ -49,7 +49,7 @@ export const theme = createTheme({
     },
     Paper: {
       defaultProps: {
-        radius: "lg",
+        radius: "sm",
         withBorder: true,
         shadow: "xs",
       },
