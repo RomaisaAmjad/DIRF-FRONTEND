@@ -38,6 +38,7 @@ type AssetRightsPolicyRecord = {
   subjectId: string;
   allowResale: boolean;
   allowTransfer: boolean;
+  allowCommercialUse: boolean;
   royaltyRequired: boolean;
   status: "active" | "revoked" | string;
   policyVersion?: number;
@@ -159,6 +160,7 @@ export default function AssetRightsPage() {
   const [policy, setPolicy] = useState<AssetRightsPolicyRecord | null>(null);
   const [allowResale, setAllowResale] = useState(false);
   const [allowTransfer, setAllowTransfer] = useState(false);
+  const [allowCommercialUse, setAllowCommercialUse] = useState(false);
   const [royaltyRequired, setRoyaltyRequired] = useState(true);
   const [notes, setNotes] = useState("");
   const [loading, setLoading] = useState(false);
@@ -244,6 +246,7 @@ export default function AssetRightsPage() {
           }
           setAllowResale(data?.allowResale ?? false);
           setAllowTransfer(data?.allowTransfer ?? false);
+          setAllowCommercialUse(data?.allowCommercialUse ?? false);
           setRoyaltyRequired(data?.royaltyRequired ?? true);
           setNotes(data?.notes ?? "");
           setMsg("Current policy loaded");
@@ -309,6 +312,7 @@ export default function AssetRightsPage() {
         subjectId,
         allowResale,
         allowTransfer,
+        allowCommercialUse,
         royaltyRequired,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       };
@@ -320,6 +324,7 @@ export default function AssetRightsPage() {
       setPolicy(data);
       setAllowResale(data?.allowResale ?? false);
       setAllowTransfer(data?.allowTransfer ?? false);
+      setAllowCommercialUse(data?.allowCommercialUse ?? false);
       setRoyaltyRequired(data?.royaltyRequired ?? true);
       setNotes(data?.notes ?? "");
       setMsg(`Policy created successfully (Royalty required: ${data?.royaltyRequired ? "Yes" : "No"}).`);
@@ -344,6 +349,7 @@ export default function AssetRightsPage() {
       const payload = {
         allowResale,
         allowTransfer,
+        allowCommercialUse,
         royaltyRequired,
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       };
@@ -355,6 +361,7 @@ export default function AssetRightsPage() {
       setPolicy(data);
       setAllowResale(data?.allowResale ?? false);
       setAllowTransfer(data?.allowTransfer ?? false);
+      setAllowCommercialUse(data?.allowCommercialUse ?? false);
       setRoyaltyRequired(data?.royaltyRequired ?? true);
       setNotes(data?.notes ?? "");
       setMsg(`Policy updated – version ${data.policyVersion ?? 1} (Royalty required: ${data?.royaltyRequired ? "Yes" : "No"})`);
@@ -642,6 +649,21 @@ export default function AssetRightsPage() {
                     aria-label="Allow Resale"
                     checked={allowResale}
                     onChange={(event) => setAllowResale(event.currentTarget.checked)}
+                    color="brand"
+                  />
+                </Group>
+              </Paper>
+
+              <Paper p="sm" bg="gray.0" withBorder={false}>
+                <Group justify="space-between" wrap="nowrap">
+                  <Stack gap={2}>
+                    <Text size="sm" fw={600}>Allow Commercial Use</Text>
+                    <Text size="xs" c="dimmed">Permit commercial requests under this active policy.</Text>
+                  </Stack>
+                  <Switch
+                    aria-label="Allow Commercial Use"
+                    checked={allowCommercialUse}
+                    onChange={(event) => setAllowCommercialUse(event.currentTarget.checked)}
                     color="brand"
                   />
                 </Group>

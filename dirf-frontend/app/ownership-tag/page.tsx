@@ -5,6 +5,7 @@ import { useState } from "react";
 import {
   Alert,
   Button,
+  Checkbox,
   Divider,
   FileInput,
   Group,
@@ -12,6 +13,7 @@ import {
   SimpleGrid,
   Stack,
   Text,
+  TextInput,
   Title,
 } from "@mantine/core";
 import {
@@ -58,10 +60,21 @@ export default function OwnershipTagPage() {
   const [result, setResult] = useState<CloneDetectionResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [testCommercial, setTestCommercial] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState("");
+  const isDevelopment = process.env.NODE_ENV === "development";
+
+  const generateIdempotencyKey = () => {
+    setIdempotencyKey(`aegis-dev-${crypto.randomUUID()}`);
+  };
 
   const verify = async () => {
     if (!selectedFile) {
       setError("Choose an audio file before verifying.");
+      return;
+    }
+    if (isDevelopment && testCommercial && !idempotencyKey.trim()) {
+      setError("Generate an Idempotency-Key before sending a commercial test request.");
       return;
     }
     setLoading(true);
@@ -70,7 +83,14 @@ export default function OwnershipTagPage() {
     try {
       const body = new FormData();
       body.append("file", selectedFile);
-      const response = await fetch("/api/clone-detection", { method: "POST", body });
+      if (isDevelopment && testCommercial) body.append("isCommercial", "true");
+      const response = await fetch("/api/clone-detection", {
+        method: "POST",
+        headers: isDevelopment && testCommercial
+          ? { "Idempotency-Key": idempotencyKey.trim() }
+          : undefined,
+        body,
+      });
       const data = await response.json();
       if (!response.ok) throw new Error(data?.error || "Verification failed.");
       setResult(data);
@@ -135,12 +155,45 @@ export default function OwnershipTagPage() {
                 setSelectedFile(file);
                 setError("");
                 setResult(null);
+                if (isDevelopment && testCommercial) generateIdempotencyKey();
               }}
               accept="audio/*,.wav,.mp3"
               placeholder="Browse audio files"
               leftSection={<IconUpload size={16} />}
               clearable
             />
+            {isDevelopment && (
+              <Paper p="sm" withBorder bg="yellow.0">
+                <Stack gap="xs">
+                  <Text size="sm" fw={700}>TEST ONLY — development commercial request</Text>
+                  <Text size="xs" c="dimmed">
+                    This does not grant permission. The registered app and active subject policy still decide whether the request is allowed.
+                  </Text>
+                  <Checkbox
+                    label="Mark this verification as a commercial test"
+                    checked={testCommercial}
+                    onChange={(event) => {
+                      const enabled = event.currentTarget.checked;
+                      setTestCommercial(enabled);
+                      if (enabled && !idempotencyKey) generateIdempotencyKey();
+                    }}
+                  />
+                  {testCommercial && (
+                    <Group align="end" wrap="wrap">
+                      <TextInput
+                        label="Idempotency-Key (keep the same key to retry this event)"
+                        value={idempotencyKey}
+                        onChange={(event) => setIdempotencyKey(event.currentTarget.value)}
+                        style={{ flex: 1, minWidth: 240 }}
+                      />
+                      <Button variant="default" onClick={generateIdempotencyKey}>
+                        Generate new key
+                      </Button>
+                    </Group>
+                  )}
+                </Stack>
+              </Paper>
+            )}
             {error && <Alert color="red" icon={<IconAlertCircle size={16} />}>{error}</Alert>}
             <Button onClick={verify} loading={loading} disabled={!selectedFile}>Verify audio</Button>
           </Stack>
