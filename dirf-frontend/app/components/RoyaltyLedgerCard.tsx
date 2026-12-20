@@ -36,13 +36,16 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
   // Allow URL query parameter ?subjectId= or ?userId= to override store / default
   const [urlSubjectId, setUrlSubjectId] = useState<string | null>(null);
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const qSubject = params.get("subjectId") || params.get("userId");
-      if (qSubject) {
-        setUrlSubjectId(qSubject);
+    const timer = window.setTimeout(() => {
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        const qSubject = params.get("subjectId") || params.get("userId");
+        if (qSubject) {
+          setUrlSubjectId(qSubject);
+        }
       }
-    }
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const activeSubjectId = subjectId || userId || urlSubjectId || storeSubjectId || DEFAULT_SUBJECT_ID;
@@ -54,7 +57,10 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
+    const timer = window.setTimeout(() => {
+      setMounted(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const fetchRoyalties = useCallback(async () => {
@@ -159,9 +165,11 @@ export default function RoyaltyLedgerCard({ subjectId, userId }: RoyaltyLedgerCa
   }, [activeSubjectId]);
 
   useEffect(() => {
-    if (mounted) {
-      fetchRoyalties();
-    }
+    if (!mounted) return;
+    const timer = window.setTimeout(() => {
+      void fetchRoyalties();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [fetchRoyalties, mounted]);
 
   const formatCurrency = (val: number) => {

@@ -5,15 +5,15 @@ export const theme = createTheme({
   colors: {
     brand: [
       "#f1f0ff",
-      "#e5e3ff",
-      "#cbc8ff",
+      "#cac6f9ff",
+      "#b1aeeeff",
       "#aea9ff",
-      "#948bff",
-      "#8074fa",
-      "#7063ed",
-      "#5f52d9",
-      "#5146c5",
-      "#463db0",
+      "#564cc1ff",
+      "#5147c2ff",
+      "#493eacff",
+      "#3e32a2ff",
+      "#191076ff",
+      "#2a2183ff",
     ],
     success: [
       "#eaf7f0",
