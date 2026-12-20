@@ -239,7 +239,6 @@ export default function AppShellLayout({
         </AppShell.Main>
       </AppShell>
       <PermissionDrawer
-        key={permissionDrawerOpen ? `open-${permissionDrawerOpen}` : "closed"}
         opened={permissionDrawerOpen}
         onClose={() => setPermissionDrawerOpen(false)}
         mode="manage"

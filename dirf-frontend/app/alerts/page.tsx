@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Alert,
@@ -88,7 +88,12 @@ export default function SecurityAlertsPage() {
   const [threatsTotalPages, setThreatsTotalPages] = useState(1);
   const [threatsTotal, setThreatsTotal] = useState(0);
   const [simulating, setSimulating] = useState(false);
-  const [reactivatingId, setReactivatingId] = useState("");
+  const [reactivatingThreatId, setReactivatingThreatId] = useState("");
+  const [threatsNotice, setThreatsNotice] = useState<{
+    color: "green" | "yellow";
+    message: string;
+  } | null>(null);
+  const reactivatingRef = useRef(false);
   const activeUserId = userIdFromUrl || storeSubjectId || consentRecord?.subjectId || "";
 
   useEffect(() => {
@@ -246,9 +251,16 @@ export default function SecurityAlertsPage() {
     }
   };
 
-  const handleReactivateClient = async (clientAppId: string) => {
-    setReactivatingId(clientAppId);
+  const handleReactivateClient = async (
+    threatId: string,
+    clientAppId: string,
+    clientName?: string,
+  ) => {
+    if (reactivatingRef.current) return;
+    reactivatingRef.current = true;
+    setReactivatingThreatId(threatId);
     setThreatsError("");
+    setThreatsNotice(null);
     try {
       const activeToken = token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
       const response = await fetch(`/api/exfiltration/clients/${encodeURIComponent(clientAppId)}/reactivate`, {
@@ -260,14 +272,35 @@ export default function SecurityAlertsPage() {
         body: JSON.stringify({ notes: "Reactivated from Security Alerts console" }),
       });
       const data = await response.json().catch(() => ({}));
+      if (response.status === 504 || data.timedOut) {
+        setThreatsNotice({
+          color: "yellow",
+          message:
+            data.error ||
+            "Reactivation request timed out. The backend may have already completed reactivation — check the refreshed status before retrying.",
+        });
+        await fetchThreats(threatsPage).catch(() => undefined);
+        return;
+      }
       if (!response.ok) {
         throw new Error(data.error || data.message || "Unable to reactivate client.");
       }
+      const resolvedCount =
+        typeof data.resolvedIncidents === "number" ? data.resolvedIncidents : null;
+      const appLabel = clientName || "Client application";
+      setThreatsNotice({
+        color: "green",
+        message:
+          resolvedCount !== null
+            ? `${appLabel} reactivated. Resolved ${resolvedCount} active incident${resolvedCount === 1 ? "" : "s"} for this app.`
+            : `${appLabel} reactivated and all active incidents for this app were marked resolved.`,
+      });
       await fetchThreats(threatsPage);
     } catch (reactivateError) {
       setThreatsError(reactivateError instanceof Error ? reactivateError.message : "Unable to reactivate client.");
     } finally {
-      setReactivatingId("");
+      reactivatingRef.current = false;
+      setReactivatingThreatId("");
     }
   };
 
@@ -414,6 +447,15 @@ export default function SecurityAlertsPage() {
         </Group>
 
         {threatsError && <Alert color="red" icon={<IconAlertCircle size={16} />} mb="md">{threatsError}</Alert>}
+        {threatsNotice && (
+          <Alert
+            color={threatsNotice.color}
+            icon={threatsNotice.color === "green" ? <IconCheck size={16} /> : <IconAlertTriangle size={16} />}
+            mb="md"
+          >
+            {threatsNotice.message}
+          </Alert>
+        )}
         {threatsLoading ? (
           <Text c="dimmed" ta="center" py="xl">Loading exfiltration threats…</Text>
         ) : threats.length ? (
@@ -476,8 +518,15 @@ export default function SecurityAlertsPage() {
                           <Button
                             size="xs"
                             variant="default"
-                            loading={reactivatingId === threat.clientAppId}
-                            onClick={() => void handleReactivateClient(threat.clientAppId!)}
+                            loading={reactivatingThreatId === threat.id}
+                            disabled={Boolean(reactivatingThreatId) && reactivatingThreatId !== threat.id}
+                            onClick={() =>
+                              void handleReactivateClient(
+                                threat.id,
+                                threat.clientAppId!,
+                                threat.clientApplication?.name,
+                              )
+                            }
                           >
                             Reactivate
                           </Button>

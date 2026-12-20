@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   Badge,
@@ -94,6 +94,15 @@ type ApiError = Error & {
   payload?: unknown;
 };
 
+type AssetRightsAction =
+  | "create"
+  | "update"
+  | "revoke"
+  | "check_resale"
+  | "check_transfer"
+  | "enforce_resale"
+  | "enforce_transfer";
+
 function getStoredAuth() {
   const state = useAppStore.getState();
   const hasWindow = typeof window !== "undefined";
@@ -161,8 +170,21 @@ export default function AssetRightsPage() {
   const [allowTransfer, setAllowTransfer] = useState(false);
   const [royaltyRequired, setRoyaltyRequired] = useState(true);
   const [notes, setNotes] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [loadingActions, setLoadingActions] = useState<Partial<Record<AssetRightsAction, boolean>>>({});
+  const pendingActionsRef = useRef<Partial<Record<AssetRightsAction, boolean>>>({});
   const [msg, setMsg] = useState<string | null>(null);
+
+  const startAction = (actionKey: AssetRightsAction) => {
+    if (pendingActionsRef.current[actionKey]) return false;
+    pendingActionsRef.current[actionKey] = true;
+    setLoadingActions((prev) => ({ ...prev, [actionKey]: true }));
+    return true;
+  };
+
+  const finishAction = (actionKey: AssetRightsAction) => {
+    pendingActionsRef.current[actionKey] = false;
+    setLoadingActions((prev) => ({ ...prev, [actionKey]: false }));
+  };
   const [msgType, setMsgType] = useState<"success" | "info" | "error">("success");
 
   const [resaleCheckResult, setResaleCheckResult] = useState<CheckResultState | null>(null);
@@ -231,7 +253,6 @@ export default function AssetRightsPage() {
       }
 
       void (async () => {
-        setLoading(true);
         try {
           const data = await apiFetch<AssetRightsPolicyRecord>("/api/asset-rights/me");
           setPolicy(data);
@@ -288,8 +309,6 @@ export default function AssetRightsPage() {
           if (resolvedSubjectId) {
             void loadPolicyAudit(undefined, resolvedSubjectId);
           }
-        } finally {
-          setLoading(false);
         }
       })();
     }, 0);
@@ -303,7 +322,7 @@ export default function AssetRightsPage() {
       setMsgType("error");
       return;
     }
-    setLoading(true);
+    if (!startAction("create")) return;
     try {
       const payload = {
         subjectId,
@@ -329,7 +348,7 @@ export default function AssetRightsPage() {
       setMsg(getErrMessage(e));
       setMsgType("error");
     } finally {
-      setLoading(false);
+      finishAction("create");
     }
   };
 
@@ -339,7 +358,7 @@ export default function AssetRightsPage() {
       setMsgType("error");
       return;
     }
-    setLoading(true);
+    if (!startAction("update")) return;
     try {
       const payload = {
         allowResale,
@@ -364,7 +383,7 @@ export default function AssetRightsPage() {
       setMsg(getErrMessage(e));
       setMsgType("error");
     } finally {
-      setLoading(false);
+      finishAction("update");
     }
   };
 
@@ -375,7 +394,7 @@ export default function AssetRightsPage() {
       return;
     }
     if (!confirm("Are you sure you want to REVOKE this policy?")) return;
-    setLoading(true);
+    if (!startAction("revoke")) return;
     try {
       const data = await apiFetch<AssetRightsPolicyRecord>(`/api/asset-rights/${policy.id}/revoke`, {
         method: "PATCH",
@@ -388,7 +407,7 @@ export default function AssetRightsPage() {
       setMsg(getErrMessage(e));
       setMsgType("error");
     } finally {
-      setLoading(false);
+      finishAction("revoke");
     }
   };
 
@@ -398,7 +417,8 @@ export default function AssetRightsPage() {
       setMsgType("error");
       return;
     }
-    setLoading(true);
+    const actionKey: AssetRightsAction = action === "resale" ? "check_resale" : "check_transfer";
+    if (!startAction(actionKey)) return;
     const setCheckState = action === "resale" ? setResaleCheckResult : setTransferCheckResult;
     try {
       const resp = await apiFetch<PolicyCheckResponse>("/api/asset-rights/check", {
@@ -434,7 +454,7 @@ export default function AssetRightsPage() {
       setMsg(`DENIED: ${action.toUpperCase()} denied – ${errMessage}`);
       setMsgType("error");
     } finally {
-      setLoading(false);
+      finishAction(actionKey);
     }
   };
 
@@ -444,7 +464,8 @@ export default function AssetRightsPage() {
       setMsgType("error");
       return;
     }
-    setLoading(true);
+    const actionKey: AssetRightsAction = action === "resale" ? "enforce_resale" : "enforce_transfer";
+    if (!startAction(actionKey)) return;
     try {
       const endpoint = `/api/asset-rights/${subjectId}/${action}`;
       const resp = await apiFetch<ActionExecuteResponse>(endpoint, { method: "POST" });
@@ -487,7 +508,7 @@ export default function AssetRightsPage() {
       setMsgType("error");
       void loadPolicyAudit(policy?.id, subjectId);
     } finally {
-      setLoading(false);
+      finishAction(actionKey);
     }
   };
 
@@ -690,7 +711,7 @@ export default function AssetRightsPage() {
               <Button
                 leftSection={<IconPlus size={16} />}
                 onClick={createPolicy}
-                loading={loading}
+                loading={Boolean(loadingActions.create)}
                 disabled={!validUuid}
               >
                 Create Policy
@@ -699,7 +720,7 @@ export default function AssetRightsPage() {
                 variant="default"
                 leftSection={<IconPencil size={16} />}
                 onClick={updatePolicy}
-                loading={loading}
+                loading={Boolean(loadingActions.update)}
                 disabled={!policy?.id}
               >
                 Update Policy
@@ -724,7 +745,7 @@ export default function AssetRightsPage() {
                   variant="light"
                   leftSection={<IconTrash size={16} />}
                   onClick={revokePolicy}
-                  loading={loading}
+                  loading={Boolean(loadingActions.revoke)}
                   disabled={!policy?.id || policy.status === "revoked"}
                 >
                   Revoke Policy
@@ -831,7 +852,7 @@ export default function AssetRightsPage() {
                     variant="light"
                     color="brand"
                     onClick={() => checkPermission("resale")}
-                    loading={loading}
+                    loading={Boolean(loadingActions.check_resale)}
                     fullWidth
                   >
                     Check Resale
@@ -863,7 +884,7 @@ export default function AssetRightsPage() {
                     variant="light"
                     color="brand"
                     onClick={() => checkPermission("transfer")}
-                    loading={loading}
+                    loading={Boolean(loadingActions.check_transfer)}
                     fullWidth
                   >
                     Check Transfer
@@ -899,7 +920,7 @@ export default function AssetRightsPage() {
                 color="success"
                 variant="light"
                 onClick={() => enforceAction("resale")}
-                loading={loading}
+                loading={Boolean(loadingActions.enforce_resale)}
               >
                 Test Resale
               </Button>
@@ -907,7 +928,7 @@ export default function AssetRightsPage() {
                 color="brand"
                 variant="light"
                 onClick={() => enforceAction("transfer")}
-                loading={loading}
+                loading={Boolean(loadingActions.enforce_transfer)}
               >
                 Test Transfer
               </Button>

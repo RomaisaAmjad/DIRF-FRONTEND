@@ -17,7 +17,22 @@ const LOCAL_FALLBACK_ENABLED =
   process.env.NODE_ENV !== "production" &&
   process.env.AEGIS_LOCAL_CONSENT_FALLBACK === "true";
 
-function localFallbackUnavailable() {
+const CONSENT_BACKEND_TIMEOUT_MS = 15000;
+
+function isTimeoutError(error: unknown) {
+  return (
+    error instanceof Error &&
+    (error.name === "TimeoutError" || error.name === "AbortError")
+  );
+}
+
+function backendFailureResponse(error: unknown) {
+  if (isTimeoutError(error)) {
+    return NextResponse.json(
+      { success: false, error: "Consent service timed out while processing your request. Please try again." },
+      { status: 504 },
+    );
+  }
   return NextResponse.json(
     { success: false, error: "Consent service is unavailable. Please try again later." },
     { status: 503 },
@@ -70,7 +85,7 @@ export async function POST(request: NextRequest) {
         allowCommercialUse: permissions.comm,
         expiresAt,
       }),
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(CONSENT_BACKEND_TIMEOUT_MS),
       cache: "no-store",
     });
     const backendResult = await readJsonResponse(response);
@@ -94,10 +109,12 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: true, source: "backend", record: backendResult });
   } catch (error: unknown) {
     console.warn("Consent backend request failed:", getErrorMessage(error, "Unknown backend error."));
+    const secret = process.env.AEGIS_CONSENT_SIGNING_SECRET;
+    if (!LOCAL_FALLBACK_ENABLED || !secret) return backendFailureResponse(error);
   }
 
   const secret = process.env.AEGIS_CONSENT_SIGNING_SECRET;
-  if (!LOCAL_FALLBACK_ENABLED || !secret) return localFallbackUnavailable();
+  if (!LOCAL_FALLBACK_ENABLED || !secret) return backendFailureResponse(null);
 
   const consentId = crypto.randomUUID();
   const jti = crypto.randomUUID();
@@ -163,7 +180,7 @@ export async function GET(request: NextRequest) {
     const response = await fetch(getBackendUrl("/api/consent/me"), {
       headers: { Authorization: authorization },
       cache: "no-store",
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(CONSENT_BACKEND_TIMEOUT_MS),
     });
     const data = await readJsonResponse(response);
     if (response.ok && isRecord(data) && isRecord(data.latestPermissions)) {
@@ -181,7 +198,7 @@ export async function GET(request: NextRequest) {
     );
   } catch (error: unknown) {
     console.error("Consent GET backend request failed:", getErrorMessage(error, "Unknown backend error."));
-    if (!LOCAL_FALLBACK_ENABLED) return localFallbackUnavailable();
+    if (!LOCAL_FALLBACK_ENABLED) return backendFailureResponse(error);
   }
 
   return NextResponse.json({
@@ -238,7 +255,7 @@ export async function PATCH(request: NextRequest) {
         ? { "Content-Type": "application/json", Authorization: authorization }
         : getBackendHeaders(true),
       body: action === "revoke" ? undefined : JSON.stringify(permissionChanges),
-      signal: AbortSignal.timeout(6000),
+      signal: AbortSignal.timeout(CONSENT_BACKEND_TIMEOUT_MS),
       cache: "no-store",
     });
     const backendResult = await readJsonResponse(response);
@@ -262,9 +279,10 @@ export async function PATCH(request: NextRequest) {
     return NextResponse.json({ success: true, source: "backend", record: backendResult });
   } catch (error: unknown) {
     console.warn("Consent PATCH backend request failed:", getErrorMessage(error, "Unknown backend error."));
+    if (!LOCAL_FALLBACK_ENABLED) return backendFailureResponse(error);
   }
 
-  if (!LOCAL_FALLBACK_ENABLED) return localFallbackUnavailable();
+  if (!LOCAL_FALLBACK_ENABLED) return backendFailureResponse(null);
 
   setLatestServerPermissions({ ...permissions, status });
   recordAuditAndMutation({

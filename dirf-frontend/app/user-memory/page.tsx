@@ -314,6 +314,16 @@ export default function UserMemoryPage() {
     return () => window.clearTimeout(timer);
   }, [loadUserMemory]);
 
+  useEffect(() => {
+    const handleConsentUpdated = () => {
+      if (!drawerOpen) {
+        void loadUserMemory();
+      }
+    };
+    window.addEventListener("aegis:consent-updated", handleConsentUpdated);
+    return () => window.removeEventListener("aegis:consent-updated", handleConsentUpdated);
+  }, [drawerOpen, loadUserMemory]);
+
   const handleExport = async () => {
     const activeToken = getActiveToken();
     if (!activeToken) {
