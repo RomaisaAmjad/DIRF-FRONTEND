@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   ActionIcon,
   Alert,
-  Badge,
   Button,
   CopyButton,
   Divider,
@@ -32,8 +31,18 @@ import {
   IconShieldCheck,
   IconTrash,
 } from "@tabler/icons-react";
+import {
+  LuBan,
+  LuCircleAlert,
+  LuCircleCheck,
+  LuCircleX,
+  LuFileText,
+  LuHistory,
+  LuMic,
+} from "react-icons/lu";
 import AppShellLayout from "../components/AppShellLayout";
 import PermissionDrawer from "../components/PermissionDrawer";
+import { StatusLabel } from "../components/StatusLabel";
 import { useAppStore, type ConsentRecordInfo } from "../store/useAppStore";
 
 type DriftHistoryItem = {
@@ -498,9 +507,7 @@ export default function UserMemoryPage() {
                   <IconShieldCheck size={20} color="var(--mantine-color-teal-7)" />
                   <Title order={4}>Data Deletion Completed</Title>
                 </Group>
-                <Badge color="teal" variant="filled">
-                  {deletionResult.request.status}
-                </Badge>
+                <StatusLabel icon={LuCircleCheck} label={deletionResult.request.status} color="teal.7" tooltip="Deletion request completed" />
               </Group>
               <Text size="sm">
                 Your personal data has been deleted or anonymized. Your account is now deactivated and existing sessions will no longer be accepted.
@@ -597,9 +604,12 @@ export default function UserMemoryPage() {
                 <Stack gap="sm">
                   <Group justify="space-between">
                     <Title order={4}>Identity Profile</Title>
-                    <Badge color={overview.identityProfile.accountActive ? "teal" : "red"} variant="light">
-                      {overview.identityProfile.accountActive ? "Active" : "Deactivated"}
-                    </Badge>
+                    <StatusLabel
+                      icon={overview.identityProfile.accountActive ? LuCircleCheck : LuBan}
+                      label={overview.identityProfile.accountActive ? "Active" : "Deactivated"}
+                      color={overview.identityProfile.accountActive ? "teal.7" : "red.7"}
+                      tooltip={overview.identityProfile.accountActive ? "Identity account is active" : "Identity account is deactivated"}
+                    />
                   </Group>
                   <Divider />
                   <SimpleGrid cols={2} spacing="xs">
@@ -657,44 +667,44 @@ export default function UserMemoryPage() {
                 <Stack gap="sm">
                   <Group justify="space-between">
                     <Title order={4}>Consent &amp; Permissions</Title>
-                    <Badge color={consentBadge.color} variant="light">
-                      {consentBadge.label}
-                    </Badge>
+                    <StatusLabel
+                      icon={
+                        consentBadge.color === "red"
+                          ? LuBan
+                          : consentBadge.color === "teal"
+                            ? LuCircleCheck
+                            : LuCircleAlert
+                      }
+                      label={consentBadge.label}
+                      color={consentBadge.color === "gray" ? "gray.6" : `${consentBadge.color}.7`}
+                      tooltip={`Consent status: ${consentBadge.label}`}
+                    />
                   </Group>
                   <Divider />
                   <SimpleGrid cols={3} spacing="xs">
                     <div>
-                      <Text size="xs" c="dimmed">Voice Verification</Text>
-                      <Badge
-                        size="sm"
-                        mt={4}
-                        color={overview.consent.permissions.voiceVerification ? "teal" : "gray"}
-                        variant="light"
-                      >
-                        {overview.consent.permissions.voiceVerification ? "Allowed" : "Denied"}
-                      </Badge>
+                      <Text size="xs" c="dimmed" mb={4}>Voice Verification</Text>
+                      <StatusLabel
+                        icon={overview.consent.permissions.voiceVerification ? LuCircleCheck : LuCircleX}
+                        label={overview.consent.permissions.voiceVerification ? "Allowed" : "Denied"}
+                        color={overview.consent.permissions.voiceVerification ? "teal.7" : "gray.6"}
+                      />
                     </div>
                     <div>
-                      <Text size="xs" c="dimmed">AI Training</Text>
-                      <Badge
-                        size="sm"
-                        mt={4}
-                        color={overview.consent.permissions.aiTraining ? "teal" : "gray"}
-                        variant="light"
-                      >
-                        {overview.consent.permissions.aiTraining ? "Allowed" : "Denied"}
-                      </Badge>
+                      <Text size="xs" c="dimmed" mb={4}>AI Training</Text>
+                      <StatusLabel
+                        icon={overview.consent.permissions.aiTraining ? LuCircleCheck : LuCircleX}
+                        label={overview.consent.permissions.aiTraining ? "Allowed" : "Denied"}
+                        color={overview.consent.permissions.aiTraining ? "teal.7" : "gray.6"}
+                      />
                     </div>
                     <div>
-                      <Text size="xs" c="dimmed">Commercial Use</Text>
-                      <Badge
-                        size="sm"
-                        mt={4}
-                        color={overview.consent.permissions.commercialUse ? "teal" : "gray"}
-                        variant="light"
-                      >
-                        {overview.consent.permissions.commercialUse ? "Allowed" : "Denied"}
-                      </Badge>
+                      <Text size="xs" c="dimmed" mb={4}>Commercial Use</Text>
+                      <StatusLabel
+                        icon={overview.consent.permissions.commercialUse ? LuCircleCheck : LuCircleX}
+                        label={overview.consent.permissions.commercialUse ? "Allowed" : "Denied"}
+                        color={overview.consent.permissions.commercialUse ? "teal.7" : "gray.6"}
+                      />
                     </div>
                   </SimpleGrid>
                   <SimpleGrid cols={3} spacing="xs" mt="xs">
@@ -733,9 +743,11 @@ export default function UserMemoryPage() {
                     <div>
                       <Group justify="space-between" mb={4}>
                         <Text size="sm" fw={500}>Voice</Text>
-                        <Badge color={overview.modalities.voice.enrolled ? "teal" : "gray"} variant="light">
-                          {overview.modalities.voice.enrolled ? "Enrolled" : "Not enrolled"}
-                        </Badge>
+                        <StatusLabel
+                          icon={overview.modalities.voice.enrolled ? LuMic : LuCircleX}
+                          label={overview.modalities.voice.enrolled ? "Enrolled" : "Not enrolled"}
+                          color={overview.modalities.voice.enrolled ? "teal.7" : "gray.6"}
+                        />
                       </Group>
                       <Text size="xs" c="dimmed">
                         Captured: {formatDate(overview.modalities.voice.capturedAt)}
@@ -744,9 +756,11 @@ export default function UserMemoryPage() {
                     <div>
                       <Group justify="space-between" mb={4}>
                         <Text size="sm" fw={500}>Text</Text>
-                        <Badge color={overview.modalities.text.enrolled ? "teal" : "gray"} variant="light">
-                          {overview.modalities.text.enrolled ? "Enrolled" : "Not enrolled"}
-                        </Badge>
+                        <StatusLabel
+                          icon={overview.modalities.text.enrolled ? LuFileText : LuCircleX}
+                          label={overview.modalities.text.enrolled ? "Enrolled" : "Not enrolled"}
+                          color={overview.modalities.text.enrolled ? "teal.7" : "gray.6"}
+                        />
                       </Group>
                       <Text size="xs" c="dimmed">
                         Updated: {formatDate(overview.modalities.text.updatedAt)}
@@ -761,9 +775,12 @@ export default function UserMemoryPage() {
                 <Stack gap="sm">
                   <Group justify="space-between">
                     <Title order={4}>Behavioural Memory</Title>
-                    <Badge variant="light" color="blue">
-                      {overview.behavioralMemory.snapshotCount} snapshots
-                    </Badge>
+                    <StatusLabel
+                      icon={LuHistory}
+                      label={`${overview.behavioralMemory.snapshotCount} snapshots`}
+                      color="blue.7"
+                      tooltip="Total behavioral drift snapshots recorded"
+                    />
                   </Group>
                   <Divider />
                   <SimpleGrid cols={3} spacing="xs">

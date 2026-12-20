@@ -5,15 +5,15 @@ export const theme = createTheme({
   colors: {
     brand: [
       "#f1f0ff",
-      "#e5e3ff",
-      "#cbc8ff",
-      "#aea9ff",
-      "#948bff",
-      "#8074fa",
-      "#7063ed",
-      "#5f52d9",
-      "#5146c5",
-      "#463db0",
+      "#cac6f9ff",
+      "#b1aeeeff",
+      "#e3e1fdff",
+      "#564cc1ff",
+      "#5147c2ff",
+      "#493eacff",
+      "#3e32a2ff",
+      "#191076ff",
+      "#2a2183ff",
     ],
     success: [
       "#eaf7f0",
@@ -33,7 +33,7 @@ export const theme = createTheme({
     fontFamily: "Georgia, serif",
     fontWeight: "600",
   },
-  defaultRadius: "lg",
+  defaultRadius: "sm",
   spacing: {
     xs: rem(8),
     sm: rem(12),
@@ -49,7 +49,7 @@ export const theme = createTheme({
     },
     Paper: {
       defaultProps: {
-        radius: "lg",
+        radius: "sm",
         withBorder: true,
         shadow: "xs",
       },

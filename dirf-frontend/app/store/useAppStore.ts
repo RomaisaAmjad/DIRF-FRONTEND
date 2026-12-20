@@ -44,8 +44,8 @@ type AppState = {
 };
 
 export const useAppStore = create<AppState>((set) => ({
-  userName: "Alex Morgan",
-  userEmail: "alex.morgan@company.com",
+  userName: "",
+  userEmail: "",
   userRole: "identity_subject",
   subjectId: "",
   token: null,
@@ -69,12 +69,18 @@ export const useAppStore = create<AppState>((set) => ({
       localStorage.removeItem("accessToken");
       localStorage.removeItem("subjectId");
       localStorage.removeItem("userRole");
+      localStorage.removeItem("userName");
+      localStorage.removeItem("userEmail");
       sessionStorage.removeItem("accessToken");
       sessionStorage.removeItem("subjectId");
       sessionStorage.removeItem("userRole");
+      sessionStorage.removeItem("userName");
+      sessionStorage.removeItem("userEmail");
       const storage = rememberMe ? localStorage : sessionStorage;
       if (token) storage.setItem("accessToken", token);
       if (subjectId) storage.setItem("subjectId", subjectId);
+      if (name) storage.setItem("userName", name);
+      if (email) storage.setItem("userEmail", email);
       storage.setItem("userRole", role);
     }
   },
@@ -83,9 +89,13 @@ export const useAppStore = create<AppState>((set) => ({
       localStorage.removeItem("accessToken");
       localStorage.removeItem("subjectId");
       localStorage.removeItem("userRole");
+      localStorage.removeItem("userName");
+      localStorage.removeItem("userEmail");
       sessionStorage.removeItem("accessToken");
       sessionStorage.removeItem("subjectId");
       sessionStorage.removeItem("userRole");
+      sessionStorage.removeItem("userName");
+      sessionStorage.removeItem("userEmail");
     }
     set({
       userName: "",
@@ -98,10 +108,19 @@ export const useAppStore = create<AppState>((set) => ({
     });
   },
   setUserData: (data) =>
-    set((state) => ({
-      userName: data.name ?? state.userName,
-      userEmail: data.email ?? state.userEmail,
-    })),
+    set((state) => {
+      const nextName = data.name ?? state.userName;
+      const nextEmail = data.email ?? state.userEmail;
+      if (typeof window !== "undefined") {
+        const storage = sessionStorage.getItem("accessToken") ? sessionStorage : localStorage;
+        if (nextName) storage.setItem("userName", nextName);
+        if (nextEmail) storage.setItem("userEmail", nextEmail);
+      }
+      return {
+        userName: nextName,
+        userEmail: nextEmail,
+      };
+    }),
   setPermissions: (permissions) =>
     set((state) => ({
       permissions: { ...state.permissions, ...permissions },

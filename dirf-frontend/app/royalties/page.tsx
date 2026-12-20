@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Alert,
-  Badge,
   Button,
   Group,
   Modal,
@@ -18,8 +17,10 @@ import {
   TextInput,
   Title,
 } from "@mantine/core";
+import { LuCircleCheck, LuCircleX, LuClock } from "react-icons/lu";
 import { useAppStore } from "../store/useAppStore";
 import AppShellLayout from "../components/AppShellLayout";
+import { StatusLabel } from "../components/StatusLabel";
 
 const PAGE_SIZE = 10;
 const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$/;
@@ -476,7 +477,12 @@ export default function RoyaltyLedgerPage() {
                     <Table.Td>{record.usageType || "—"}</Table.Td>
                     <Table.Td>{record.currency} {record.amount}</Table.Td>
                     <Table.Td>
-                      <Badge color={statusColor(record.status)}>{statusLabel(record.status)}</Badge>
+                      <StatusLabel
+                        icon={record.status === "paid" ? LuCircleCheck : record.status === "rejected" ? LuCircleX : LuClock}
+                        label={statusLabel(record.status)}
+                        color={`${statusColor(record.status)}.7`}
+                        tooltip={`Payout status: ${statusLabel(record.status)}`}
+                      />
                     </Table.Td>
                     {role === "admin" && (
                       <Table.Td>
@@ -534,7 +540,12 @@ export default function RoyaltyLedgerPage() {
           <Stack gap="sm">
             <Group justify="space-between">
               <Text fw={600}>Status</Text>
-              <Badge color={statusColor(selectedRecord.status)}>{statusLabel(selectedRecord.status)}</Badge>
+              <StatusLabel
+                icon={selectedRecord.status === "paid" ? LuCircleCheck : selectedRecord.status === "rejected" ? LuCircleX : LuClock}
+                label={statusLabel(selectedRecord.status)}
+                color={`${statusColor(selectedRecord.status)}.7`}
+                tooltip={`Payout status: ${statusLabel(selectedRecord.status)}`}
+              />
             </Group>
             <Group justify="space-between">
               <Text fw={600}>Amount</Text>

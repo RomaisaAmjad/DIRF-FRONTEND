@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Alert,
-  Badge,
   Button,
   Group,
   Pagination,
@@ -24,8 +23,10 @@ import {
   IconSearch,
   IconShieldCheck,
 } from "@tabler/icons-react";
+import { LuBan, LuCircleAlert, LuCircleCheck, LuClock, LuTriangleAlert } from "react-icons/lu";
 import { useAppStore } from "../store/useAppStore";
 import AppShellLayout from "../components/AppShellLayout";
+import { StatusLabel } from "../components/StatusLabel";
 
 type AlertRecord = {
   id: string;
@@ -69,11 +70,13 @@ type ThreatRecord = {
 export default function SecurityAlertsPage() {
   const router = useRouter();
   const storeSubjectId = useAppStore((state) => state.subjectId);
+  const storeUserRole = useAppStore((state) => state.userRole);
   const token = useAppStore((state) => state.token);
   const consentRecord = useAppStore((state) => state.consentRecord);
   const setSubjectId = useAppStore((state) => state.setSubjectId);
   const logout = useAppStore((state) => state.logout);
   const [userIdFromUrl, setUserIdFromUrl] = useState("");
+  const [storedRole, setStoredRole] = useState("");
   const [urlResolved, setUrlResolved] = useState(false);
   const [alerts, setAlerts] = useState<AlertRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -82,7 +85,7 @@ export default function SecurityAlertsPage() {
   const [search, setSearch] = useState("");
   const [actionLoading, setActionLoading] = useState("");
   const [threats, setThreats] = useState<ThreatRecord[]>([]);
-  const [threatsLoading, setThreatsLoading] = useState(true);
+  const [threatsLoading, setThreatsLoading] = useState(false);
   const [threatsError, setThreatsError] = useState("");
   const [threatsPage, setThreatsPage] = useState(1);
   const [threatsTotalPages, setThreatsTotalPages] = useState(1);
@@ -90,11 +93,14 @@ export default function SecurityAlertsPage() {
   const [simulating, setSimulating] = useState(false);
   const [reactivatingId, setReactivatingId] = useState("");
   const activeUserId = userIdFromUrl || storeSubjectId || consentRecord?.subjectId || "";
+  const effectiveRole = storedRole || storeUserRole;
+  const isStaffOrAdmin = effectiveRole === "staff" || effectiveRole === "admin";
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const params = new URLSearchParams(window.location.search);
       setUserIdFromUrl(params.get("userId") || params.get("subjectId") || "");
+      setStoredRole(sessionStorage.getItem("userRole") || localStorage.getItem("userRole") || "");
       setUrlResolved(true);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -179,6 +185,11 @@ export default function SecurityAlertsPage() {
   }, [fetchAlerts]);
 
   const fetchThreats = useCallback(async (pageToLoad = threatsPage) => {
+    if (!isStaffOrAdmin) {
+      setThreats([]);
+      setThreatsLoading(false);
+      return;
+    }
     setThreatsLoading(true);
     setThreatsError("");
     try {
@@ -213,12 +224,13 @@ export default function SecurityAlertsPage() {
     } finally {
       setThreatsLoading(false);
     }
-  }, [threatsPage, token]);
+  }, [isStaffOrAdmin, threatsPage, token]);
 
   useEffect(() => {
+    if (!urlResolved || !isStaffOrAdmin) return;
     const timer = window.setTimeout(() => void fetchThreats(threatsPage), 0);
     return () => window.clearTimeout(timer);
-  }, [fetchThreats, threatsPage]);
+  }, [fetchThreats, isStaffOrAdmin, threatsPage, urlResolved]);
 
   const handleSimulateAttack = async () => {
     setSimulating(true);
@@ -389,6 +401,7 @@ export default function SecurityAlertsPage() {
         )}
       </Paper>
 
+      {isStaffOrAdmin && (
       <Paper p="md">
         <Group justify="space-between" mb="md" align="center">
           <Stack gap={2}>
@@ -445,22 +458,26 @@ export default function SecurityAlertsPage() {
                         {threat.requestCount} / {threat.threshold} ({threat.windowSeconds}s)
                       </Table.Td>
                       <Table.Td>
-                        <Badge
-                          color={threat.severity === "CRITICAL" ? "red" : threat.severity === "HIGH" ? "orange" : "yellow"}
-                          variant="light"
-                          size="sm"
-                        >
-                          {threat.severity}
-                        </Badge>
+                        <StatusLabel
+                          icon={threat.severity === "CRITICAL" || threat.severity === "HIGH" ? LuTriangleAlert : LuCircleAlert}
+                          label={threat.severity}
+                          color={threat.severity === "CRITICAL" ? "red.7" : threat.severity === "HIGH" ? "orange.7" : "yellow.8"}
+                          tooltip={`Threat severity: ${threat.severity}`}
+                        />
                       </Table.Td>
                       <Table.Td>
-                        <Badge
-                          color={threat.status === "blocked" ? "red" : threat.status === "resolved" ? "green" : "yellow"}
-                          variant="outline"
-                          size="sm"
-                        >
-                          {threat.status}
-                        </Badge>
+                        <StatusLabel
+                          icon={threat.status === "blocked" ? LuBan : threat.status === "resolved" ? LuCircleCheck : LuClock}
+                          label={threat.status}
+                          color={threat.status === "blocked" ? "red.7" : threat.status === "resolved" ? "success.7" : "yellow.8"}
+                          tooltip={
+                            threat.status === "blocked"
+                              ? "Client suspended by exfiltration defense"
+                              : threat.status === "resolved"
+                                ? "Incident resolved"
+                                : "Incident active"
+                          }
+                        />
                       </Table.Td>
                       <Table.Td>{threat.actionTaken}</Table.Td>
                       <Table.Td>
@@ -512,6 +529,7 @@ export default function SecurityAlertsPage() {
           </Stack>
         )}
       </Paper>
+      )}
     </AppShellLayout>
   );
 }

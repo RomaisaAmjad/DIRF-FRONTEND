@@ -59,6 +59,8 @@ export default function AppShellLayout({
   const pathname = usePathname();
   const router = useRouter();
   const userName = useAppStore((state) => state.userName);
+  const userEmail = useAppStore((state) => state.userEmail);
+  const setUserData = useAppStore((state) => state.setUserData);
   const logout = useAppStore((state) => state.logout);
   const [opened, setOpened] = useState(false);
   const [permissionDrawerOpen, setPermissionDrawerOpen] = useState(false);
@@ -72,15 +74,40 @@ export default function AppShellLayout({
         router.replace("/login");
         return;
       }
+      if (!userName) {
+        const storedName = sessionStorage.getItem("userName") || localStorage.getItem("userName") || "";
+        const storedEmail = sessionStorage.getItem("userEmail") || localStorage.getItem("userEmail") || "";
+        if (storedName || storedEmail) {
+          setUserData({ name: storedName || storedEmail.split("@")[0], email: storedEmail });
+        } else {
+          try {
+            const payloadPart = token.split(".")[1];
+            if (payloadPart) {
+              const decoded = JSON.parse(atob(payloadPart.replace(/-/g, "+").replace(/_/g, "/"))) as Record<string, unknown>;
+              const jwtEmail = typeof decoded.email === "string" ? decoded.email : "";
+              const jwtName =
+                (typeof decoded.fullName === "string" && decoded.fullName) ||
+                (typeof decoded.name === "string" && decoded.name) ||
+                (jwtEmail ? jwtEmail.split("@")[0] : "");
+              if (jwtName || jwtEmail) {
+                setUserData({ name: jwtName, email: jwtEmail });
+              }
+            }
+          } catch {
+            // Ignore malformed token payload
+          }
+        }
+      }
       setAuthChecked(true);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [router]);
+  }, [router, setUserData, userName]);
 
   if (!authChecked) return null;
 
-  const initials = userName
-    .split(/\s+/)
+  const displayName = userName || userEmail || "Account";
+  const initials = displayName
+    .split(/[\s@._-]+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part[0].toUpperCase())
@@ -141,7 +168,7 @@ export default function AppShellLayout({
                   </UnstyledButton>
                 </Menu.Target>
                 <Menu.Dropdown>
-                  <Menu.Label>{userName || "Account"}</Menu.Label>
+                  <Menu.Label>{displayName}</Menu.Label>
                   <Menu.Item
                     leftSection={<IconLogout size={16} />}
                     onClick={() => {
@@ -173,6 +200,7 @@ export default function AppShellLayout({
                 <Text size="xs" fw={700} c="dimmed" px="sm" mb={2}>Protection</Text>
                 {mainNavigation.slice(0, 2).map((item) => {
                   const Icon = item.icon;
+                  const isActive = pathname === item.href;
                   return (
                     <NavLink
                       key={item.href}
@@ -180,16 +208,30 @@ export default function AppShellLayout({
                       href={item.href}
                       label={item.label}
                       leftSection={<Icon size={16} />}
-                      active={pathname === item.href}
+                      active={isActive}
                       onClick={() => setOpened(false)}
-                      variant="light"
-                      color="brand"
+                      variant="subtle"
+                      color="dark"
+                      styles={{
+                        root: isActive
+                          ? {
+                              backgroundColor: "#ffffff",
+                              color: "var(--mantine-color-dark-8)",
+                              fontWeight: 600,
+                              borderRadius: "var(--mantine-radius-sm)",
+                              boxShadow: "0 1px 2px rgba(15, 23, 42, 0.06)",
+                            }
+                          : {
+                              borderRadius: "var(--mantine-radius-sm)",
+                            },
+                      }}
                     />
                   );
                 })}
                 <Text size="xs" fw={700} c="dimmed" px="sm" mb={2} mt="md">Governance</Text>
                 {mainNavigation.slice(2).map((item) => {
                   const Icon = item.icon;
+                  const isActive = pathname === item.href;
                   return (
                     <NavLink
                       key={item.href}
@@ -197,10 +239,23 @@ export default function AppShellLayout({
                       href={item.href}
                       label={item.label}
                       leftSection={<Icon size={16} />}
-                      active={pathname === item.href}
+                      active={isActive}
                       onClick={() => setOpened(false)}
-                      variant="light"
-                      color="brand"
+                      variant="subtle"
+                      color="dark"
+                      styles={{
+                        root: isActive
+                          ? {
+                              backgroundColor: "#ffffff",
+                              color: "var(--mantine-color-dark-8)",
+                              fontWeight: 600,
+                              borderRadius: "var(--mantine-radius-sm)",
+                              boxShadow: "0 1px 2px rgba(15, 23, 42, 0.06)",
+                            }
+                          : {
+                              borderRadius: "var(--mantine-radius-sm)",
+                            },
+                      }}
                     />
                   );
                 })}

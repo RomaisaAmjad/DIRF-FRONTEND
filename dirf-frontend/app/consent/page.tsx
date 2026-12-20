@@ -98,7 +98,7 @@ export default function ConsentPage() {
         .then(async (response) => {
           if (!response.ok) return;
           const data: unknown = await response.json();
-          if (isRecord(data) && typeof data.subjectId === "string" && data.subjectId) {
+          if (isRecord(data) && typeof data.subjectId === "string" && data.subjectId && isRecord(data.record)) {
             setAlreadyEnrolled(true);
             setEnrolledSubjectId(data.subjectId);
             setSubjectId(data.subjectId);
