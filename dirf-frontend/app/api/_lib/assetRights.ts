@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   getBackendHeaders,
   getBackendUrl,
-  getErrorMessage,
   isRecord,
   readJsonResponse,
 } from "./backend";
@@ -49,8 +48,8 @@ export async function proxyAssetRights(
       data ?? { error: "Asset rights service returned an empty response." },
       { status: response.status },
     );
-  } catch (error: unknown) {
-    console.error("Asset rights proxy error:", getErrorMessage(error, "Unknown backend error."));
+  } catch {
+    console.error("Asset rights proxy request failed.");
     return NextResponse.json(
       { error: "Asset rights service is unavailable." },
       { status: 503 },

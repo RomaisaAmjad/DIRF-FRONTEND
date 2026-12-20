@@ -32,6 +32,7 @@ import {
   IconLogout,
 } from "@tabler/icons-react";
 import PermissionDrawer from "./PermissionDrawer";
+import FallbackNotice from "./FallbackNotice";
 import { useAppStore } from "../store/useAppStore";
 
 const mainNavigation = [
@@ -60,7 +61,9 @@ export default function AppShellLayout({
   const router = useRouter();
   const userName = useAppStore((state) => state.userName);
   const userEmail = useAppStore((state) => state.userEmail);
+  const authMode = useAppStore((state) => state.authMode);
   const setUserData = useAppStore((state) => state.setUserData);
+  const setAuthMode = useAppStore((state) => state.setAuthMode);
   const logout = useAppStore((state) => state.logout);
   const [opened, setOpened] = useState(false);
   const [permissionDrawerOpen, setPermissionDrawerOpen] = useState(false);
@@ -69,6 +72,8 @@ export default function AppShellLayout({
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      const storedAuthMode = sessionStorage.getItem("authMode") || localStorage.getItem("authMode");
+      setAuthMode(storedAuthMode === "demo" ? "demo" : "backend");
       const token = localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
       if (!token) {
         router.replace("/login");
@@ -101,7 +106,7 @@ export default function AppShellLayout({
       setAuthChecked(true);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [router, setUserData, userName]);
+  }, [router, setAuthMode, setUserData, userName]);
 
   if (!authChecked) return null;
 
@@ -289,6 +294,7 @@ export default function AppShellLayout({
             mih="calc(100vh - 80px)"
           >
             <Stack gap="lg" maw={1440} mx="auto">
+              <FallbackNotice kind="demo-auth" source={authMode} />
               {children}
             </Stack>
           </Paper>

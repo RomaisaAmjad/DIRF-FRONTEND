@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendHeaders, getBackendUrl, getErrorMessage, readJsonResponse } from "../../../_lib/backend";
+import { getBackendHeaders, getBackendUrl, readJsonResponse } from "../../../_lib/backend";
 
 export async function PATCH(
   request: NextRequest,
@@ -28,8 +28,8 @@ export async function PATCH(
       data ?? { success: response.ok, ...(response.ok ? { message: "Alert marked as read" } : { error: "Alert service returned an empty response." }) },
       { status: response.ok ? 200 : response.status },
     );
-  } catch (error: unknown) {
-    console.error("Mark alert read proxy error:", getErrorMessage(error, "Unknown backend error."));
+  } catch {
+    console.error("Mark alert read proxy request failed.");
 
     return NextResponse.json(
       { success: false, error: "Unable to connect to backend alert service" },

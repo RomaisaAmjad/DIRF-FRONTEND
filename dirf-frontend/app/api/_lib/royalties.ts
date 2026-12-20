@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   getBackendHeaders,
   getBackendUrl,
-  getErrorMessage,
   isRecord,
   readJsonResponse,
 } from "./backend";
@@ -50,8 +49,8 @@ export async function proxyRoyaltyRequest(
       data ?? { error: "Royalty service returned an empty response." },
       { status: response.status },
     );
-  } catch (error: unknown) {
-    console.error("Royalty proxy error:", getErrorMessage(error, "Unknown backend error."));
+  } catch {
+    console.error("Royalty proxy request failed.");
     return NextResponse.json({ error: "Royalty service is unavailable." }, { status: 503 });
   }
 }

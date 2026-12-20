@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendHeaders, getBackendUrl, getErrorMessage, readJsonResponse } from "../_lib/backend";
+import { getBackendHeaders, getBackendUrl, readJsonResponse } from "../_lib/backend";
 import { proxyAlertTrigger } from "../_lib/alerts";
 
 export async function GET(request: NextRequest) {
@@ -33,9 +33,8 @@ export async function GET(request: NextRequest) {
         "Cache-Control": "no-store, no-cache, must-revalidate",
       },
     });
-  } catch (error: unknown) {
-    const message = getErrorMessage(error, "Unable to connect to the alert service.");
-    console.error("Alerts proxy error:", message);
+  } catch {
+    console.error("Alerts proxy request failed.");
     return NextResponse.json({ success: false, error: "Unable to connect to the alert service." }, { status: 503 });
   }
 }

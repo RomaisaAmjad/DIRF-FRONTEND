@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendHeaders, getBackendUrl, getErrorMessage, readJsonResponse } from "./backend";
+import { getBackendHeaders, getBackendUrl, readJsonResponse } from "./backend";
 
 export async function proxyBehavioralMemory(request: NextRequest, pathSubjectId?: string) {
   const { searchParams } = new URL(request.url);
@@ -33,8 +33,8 @@ export async function proxyBehavioralMemory(request: NextRequest, pathSubjectId?
     return NextResponse.json(data ?? { error: "Behavioral memory service returned an empty response." }, {
       status: response.status,
     });
-  } catch (error: unknown) {
-    console.error("Behavioral memory proxy error:", getErrorMessage(error, "Unknown backend error."));
+  } catch {
+    console.error("Behavioral memory proxy request failed.");
     return NextResponse.json({ error: "Behavioral memory service is unavailable." }, { status: 503 });
   }
 }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getAuditLedger, verifyAuditLedger } from "../../_lib/auditStore";
 import { getBackendHeaders, readJsonResponse } from "../../_lib/backend";
 import { buildForwardedBackendUrl } from "../../_lib/auditProxy";
+import { isLocalAuditFallbackEnabled } from "../../../lib/fallbacks";
 
 export async function GET(request: NextRequest) {
   const authorization = request.headers.get("authorization");
@@ -38,8 +39,15 @@ export async function GET(request: NextRequest) {
     } else {
       console.warn(`Audit verification backend responded with ${response.status}.`);
     }
-  } catch (error: unknown) {
-    console.warn("Audit verification backend unavailable:", error);
+  } catch {
+    console.warn("Audit verification backend unavailable.");
+  }
+
+  if (!isLocalAuditFallbackEnabled()) {
+    return NextResponse.json(
+      { error: "Audit service is unavailable. Process-local fallback is disabled." },
+      { status: 503 },
+    );
   }
 
   const localLogs = getAuditLedger();

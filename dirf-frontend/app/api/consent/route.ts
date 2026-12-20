@@ -8,14 +8,10 @@ import {
 import {
   getBackendHeaders,
   getBackendUrl,
-  getErrorMessage,
   isRecord,
   readJsonResponse,
 } from "../_lib/backend";
-
-const LOCAL_FALLBACK_ENABLED =
-  process.env.NODE_ENV !== "production" &&
-  process.env.AEGIS_LOCAL_CONSENT_FALLBACK === "true";
+import { isLocalConsentFallbackEnabled } from "../../lib/fallbacks";
 
 function localFallbackUnavailable() {
   return NextResponse.json(
@@ -92,12 +88,12 @@ export async function POST(request: NextRequest) {
 
     setLatestServerPermissions({ ...permissions, status: "granted" });
     return NextResponse.json({ success: true, source: "backend", record: backendResult });
-  } catch (error: unknown) {
-    console.warn("Consent backend request failed:", getErrorMessage(error, "Unknown backend error."));
+  } catch {
+    console.warn("Consent backend request failed.");
   }
 
   const secret = process.env.AEGIS_CONSENT_SIGNING_SECRET;
-  if (!LOCAL_FALLBACK_ENABLED || !secret) return localFallbackUnavailable();
+  if (!isLocalConsentFallbackEnabled() || !secret) return localFallbackUnavailable();
 
   const consentId = crypto.randomUUID();
   const jti = crypto.randomUUID();
@@ -176,15 +172,18 @@ export async function GET(request: NextRequest) {
       });
     }
     return NextResponse.json(
-      data ?? { error: "Consent service returned an invalid response." },
+      isRecord(data)
+        ? { ...data, source: "backend" }
+        : data ?? { error: "Consent service returned an invalid response." },
       { status: response.status },
     );
-  } catch (error: unknown) {
-    console.error("Consent GET backend request failed:", getErrorMessage(error, "Unknown backend error."));
-    if (!LOCAL_FALLBACK_ENABLED) return localFallbackUnavailable();
+  } catch {
+    console.error("Consent GET backend request failed.");
+    if (!isLocalConsentFallbackEnabled()) return localFallbackUnavailable();
   }
 
   return NextResponse.json({
+    source: "local",
     subjectId: null,
     record: null,
     latestPermissions: getLatestServerPermissions() || {
@@ -260,11 +259,11 @@ export async function PATCH(request: NextRequest) {
 
     setLatestServerPermissions({ ...permissions, status });
     return NextResponse.json({ success: true, source: "backend", record: backendResult });
-  } catch (error: unknown) {
-    console.warn("Consent PATCH backend request failed:", getErrorMessage(error, "Unknown backend error."));
+  } catch {
+    console.warn("Consent PATCH backend request failed.");
   }
 
-  if (!LOCAL_FALLBACK_ENABLED) return localFallbackUnavailable();
+  if (!isLocalConsentFallbackEnabled()) return localFallbackUnavailable();
 
   setLatestServerPermissions({ ...permissions, status });
   recordAuditAndMutation({

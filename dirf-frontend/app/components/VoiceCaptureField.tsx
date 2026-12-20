@@ -119,8 +119,8 @@ export function VoiceCaptureField({
             { type: "audio/wav" },
           );
           handleSelectFile(recordedFile);
-        } catch (recordError) {
-          console.error("Could not convert recorded audio to WAV:", recordError);
+        } catch {
+          console.error("Could not convert recorded audio to WAV.");
           onError?.("The recording could not be converted to WAV. Upload an audio file instead.");
         } finally {
           await audioContext.close();
@@ -129,8 +129,8 @@ export function VoiceCaptureField({
       recorder.start();
       setIsRecording(true);
       onError?.("");
-    } catch (recordError) {
-      console.error("Microphone recording failed:", recordError);
+    } catch {
+      console.error("Microphone recording failed.");
       onError?.("Microphone access is unavailable. Allow microphone access or upload an audio file.");
     }
   };

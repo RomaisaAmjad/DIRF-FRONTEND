@@ -22,7 +22,9 @@ import {
   IconFingerprint,
 } from "@tabler/icons-react";
 import { useAppStore, type ConsentRecordInfo } from "@/app/store/useAppStore";
+import { isLocalConsentFallbackSource } from "@/app/lib/fallbacks";
 import { PermissionCard } from "../components/PermissionCard";
+import FallbackNotice from "../components/FallbackNotice";
 import { VoiceCaptureField } from "../components/VoiceCaptureField";
 
 const durationOptions = [
@@ -36,7 +38,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function toConsentRecord(value: Record<string, unknown>, subjectId: string): ConsentRecordInfo {
+function toConsentRecord(
+  value: Record<string, unknown>,
+  subjectId: string,
+  source: "backend" | "local",
+): ConsentRecordInfo {
   return {
     id: typeof value.id === "string" ? value.id : undefined,
     subjectId: typeof value.subjectId === "string" ? value.subjectId : subjectId,
@@ -48,7 +54,12 @@ function toConsentRecord(value: Record<string, unknown>, subjectId: string): Con
     allowVoiceVerification: value.allowVoiceVerification === true,
     allowAiTraining: value.allowAiTraining === true,
     allowCommercialUse: value.allowCommercialUse === true,
+    source,
   };
+}
+
+function consentSource(value: unknown): "backend" | "local" {
+  return isRecord(value) && isLocalConsentFallbackSource(value.source) ? "local" : "backend";
 }
 
 export default function ConsentPage() {
@@ -168,7 +179,7 @@ export default function ConsentPage() {
         if (!isRecord(data) || !isRecord(data.record)) {
           throw new Error("Consent service returned an invalid consent record.");
         }
-        const record = toConsentRecord(data.record, enrolledSubjectId);
+        const record = toConsentRecord(data.record, enrolledSubjectId, consentSource(data));
         setCreatedConsent(record);
         setPermissions(permissions);
         setConsentRecord(record);
@@ -200,7 +211,7 @@ export default function ConsentPage() {
         throw new Error("Enrollment service returned an invalid consent record.");
       }
 
-      const record = toConsentRecord(data.record, data.subjectId);
+      const record = toConsentRecord(data.record, data.subjectId, consentSource(data));
       setCreatedConsent(record);
       setUserData({ name: fullName.trim(), email: email.trim() });
       setPermissions(permissions);
@@ -208,7 +219,7 @@ export default function ConsentPage() {
       setConsentRecord(record);
       setStep(3);
     } catch (submitError) {
-      console.error("Consent confirmation failed:", submitError);
+      console.error("Consent confirmation failed.");
       setError(submitError instanceof Error ? submitError.message : "Voice enrollment and consent failed.");
     } finally {
       setIsSubmitting(false);
@@ -404,6 +415,7 @@ export default function ConsentPage() {
               <Stack gap="md" align="center" py="xl">
                 <IconCheck size={42} color="var(--mantine-color-success-7)" />
                 <Title order={3}>Voiceprint and consent saved</Title>
+                <FallbackNotice kind="consent" source={createdConsent?.source ?? null} />
                 <Text c="dimmed" ta="center">
                   Your audio was processed into a voiceprint, and the original recording was not stored.
                 </Text>

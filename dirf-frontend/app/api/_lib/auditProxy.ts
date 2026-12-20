@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBackendHeaders, getBackendUrl, isRecord, readJsonResponse } from "./backend";
+import { isLocalAuditFallbackEnabled } from "../../lib/fallbacks";
 
 const FORWARDED_PARAMS = ["consentId", "consent_id", "page", "limit"] as const;
 
@@ -42,10 +43,17 @@ export async function proxyAuditEndpoint(
         return NextResponse.json({ ...data, source: "backend" });
       }
     } else {
-      console.warn(`${label} backend responded with ${response.status}; using local fallback.`);
+      console.warn(`${label} backend responded with ${response.status}.`);
     }
-  } catch (error: unknown) {
-    console.warn(`${label} backend unavailable; using local fallback:`, error);
+  } catch {
+    console.warn(`${label} backend unavailable.`);
+  }
+
+  if (!isLocalAuditFallbackEnabled()) {
+    return NextResponse.json(
+      { error: "Audit service is unavailable. Process-local fallback is disabled." },
+      { status: 503 },
+    );
   }
 
   return NextResponse.json({

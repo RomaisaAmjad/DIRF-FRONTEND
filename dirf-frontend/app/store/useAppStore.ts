@@ -7,6 +7,8 @@ export type PermissionsState = {
   commercialUse: boolean;
 };
 
+export type AuthMode = "backend" | "demo";
+
 export type ConsentRecordInfo = {
   id?: string;
   subjectId?: string;
@@ -18,12 +20,14 @@ export type ConsentRecordInfo = {
   allowVoiceVerification?: boolean;
   allowAiTraining?: boolean;
   allowCommercialUse?: boolean;
+  source?: "backend" | "local";
 };
 
 type AppState = {
   userName: string;
   userEmail: string;
   userRole: UserRole;
+  authMode: AuthMode;
   subjectId: string;
   token: string | null;
   consentRecord: ConsentRecordInfo | null;
@@ -35,7 +39,9 @@ type AppState = {
     subjectId?: string,
     rememberMe?: boolean,
     role?: UserRole,
+    authMode?: AuthMode,
   ) => void;
+  setAuthMode: (authMode: AuthMode) => void;
   logout: () => void;
   setUserData: (data: { name?: string; email?: string }) => void;
   setPermissions: (permissions: Partial<PermissionsState>) => void;
@@ -47,6 +53,7 @@ export const useAppStore = create<AppState>((set) => ({
   userName: "",
   userEmail: "",
   userRole: "identity_subject",
+  authMode: "backend",
   subjectId: "",
   token: null,
   consentRecord: null,
@@ -55,11 +62,20 @@ export const useAppStore = create<AppState>((set) => ({
     aiTraining: false,
     commercialUse: false,
   },
-  login: (name: string, email?: string, token?: string, subjectId?: string, rememberMe = true, role = "identity_subject") => {
+  login: (
+    name: string,
+    email?: string,
+    token?: string,
+    subjectId?: string,
+    rememberMe = true,
+    role = "identity_subject",
+    authMode: AuthMode = "backend",
+  ) => {
     set({
       userName: name,
       userEmail: email ?? "",
       userRole: role,
+      authMode,
       token: token || null,
       subjectId: subjectId || "",
       consentRecord: null,
@@ -71,17 +87,20 @@ export const useAppStore = create<AppState>((set) => ({
       localStorage.removeItem("userRole");
       localStorage.removeItem("userName");
       localStorage.removeItem("userEmail");
+      localStorage.removeItem("authMode");
       sessionStorage.removeItem("accessToken");
       sessionStorage.removeItem("subjectId");
       sessionStorage.removeItem("userRole");
       sessionStorage.removeItem("userName");
       sessionStorage.removeItem("userEmail");
+      sessionStorage.removeItem("authMode");
       const storage = rememberMe ? localStorage : sessionStorage;
       if (token) storage.setItem("accessToken", token);
       if (subjectId) storage.setItem("subjectId", subjectId);
       if (name) storage.setItem("userName", name);
       if (email) storage.setItem("userEmail", email);
       storage.setItem("userRole", role);
+      if (authMode === "demo") storage.setItem("authMode", authMode);
     }
   },
   logout: () => {
@@ -91,16 +110,19 @@ export const useAppStore = create<AppState>((set) => ({
       localStorage.removeItem("userRole");
       localStorage.removeItem("userName");
       localStorage.removeItem("userEmail");
+      localStorage.removeItem("authMode");
       sessionStorage.removeItem("accessToken");
       sessionStorage.removeItem("subjectId");
       sessionStorage.removeItem("userRole");
       sessionStorage.removeItem("userName");
       sessionStorage.removeItem("userEmail");
+      sessionStorage.removeItem("authMode");
     }
     set({
       userName: "",
       userEmail: "",
       userRole: "identity_subject",
+      authMode: "backend",
       subjectId: "",
       token: null,
       consentRecord: null,
@@ -121,6 +143,7 @@ export const useAppStore = create<AppState>((set) => ({
         userEmail: nextEmail,
       };
     }),
+  setAuthMode: (authMode) => set({ authMode }),
   setPermissions: (permissions) =>
     set((state) => ({
       permissions: { ...state.permissions, ...permissions },

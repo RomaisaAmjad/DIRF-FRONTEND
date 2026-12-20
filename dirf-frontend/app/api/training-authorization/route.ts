@@ -36,9 +36,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(data, {
       status: response.status,
     });
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unable to connect to DIRF backend";
-    console.warn(`[Training Authorization Proxy] Backend unreachable at ${BACKEND_URL}: ${message}`);
+  } catch {
+    console.warn("[Training Authorization Proxy] Backend is unreachable.");
 
     return NextResponse.json(
       { error: "Unable to connect to DIRF backend" },

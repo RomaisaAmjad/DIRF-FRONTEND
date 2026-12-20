@@ -15,7 +15,7 @@ import {
 import { IconAlertCircle } from "@tabler/icons-react";
 import { useAppStore } from "@/app/store/useAppStore";
 import AuthFrame from "@/app/components/AuthFrame";
-import { getAuthCredentials, getAuthErrorMessage } from "@/app/lib/authResponse";
+import { getAuthCredentials, getAuthErrorMessage, isDemoAuthResponse } from "@/app/lib/authResponse";
 
 export default function SignupPage() {
   const [fullName, setFullName] = useState("");
@@ -53,7 +53,7 @@ export default function SignupPage() {
       }
       const { token, subjectId, role } = getAuthCredentials(data);
       setUserData({ name: fullName, email });
-      login(fullName, email, token, subjectId, true, role);
+      login(fullName, email, token, subjectId, true, role, isDemoAuthResponse(data) ? "demo" : "backend");
       router.push("/consent");
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Unable to create account.");
