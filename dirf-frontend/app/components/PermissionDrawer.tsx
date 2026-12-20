@@ -18,7 +18,7 @@ import {
 } from "@mantine/core";
 import { IconAlertCircle, IconCheck, IconMicrophone, IconX } from "@tabler/icons-react";
 import { useRouter } from "next/navigation";
-import { useAppStore } from "../store/useAppStore";
+import { useAppStore, type ConsentRecordInfo } from "../store/useAppStore";
 import { PermissionCard, type PermissionKey } from "./PermissionCard";
 import { VoiceCaptureField } from "./VoiceCaptureField";
 
@@ -47,6 +47,44 @@ function toTomorrowDateInputValue(): string {
   return new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function toConsentRecord(value: unknown, fallbackSubjectId: string): ConsentRecordInfo | null {
+  if (!isRecord(value)) return null;
+  return {
+    id: typeof value.id === "string" ? value.id : undefined,
+    subjectId: typeof value.subjectId === "string" ? value.subjectId : fallbackSubjectId,
+    jwtToken: typeof value.jwtToken === "string" ? value.jwtToken : undefined,
+    jwtJti: typeof value.jwtJti === "string" ? value.jwtJti : undefined,
+    status: typeof value.status === "string" ? value.status : undefined,
+    grantedAt: typeof value.grantedAt === "string" ? value.grantedAt : undefined,
+    expiresAt: typeof value.expiresAt === "string" ? value.expiresAt : undefined,
+    allowVoiceVerification: value.allowVoiceVerification === true,
+    allowAiTraining: value.allowAiTraining === true,
+    allowCommercialUse: value.allowCommercialUse === true,
+  };
+}
+
+function getStoredAuth() {
+  const state = useAppStore.getState();
+  const hasWindow = typeof window !== "undefined";
+  const sessionToken = hasWindow ? sessionStorage.getItem("accessToken") : null;
+  const localToken = hasWindow ? localStorage.getItem("accessToken") : null;
+  const activeToken = state.token || sessionToken || localToken || null;
+
+  const sessionSubjectId = hasWindow ? sessionStorage.getItem("subjectId") : null;
+  const localSubjectId = hasWindow ? localStorage.getItem("subjectId") : null;
+  const activeSubjectId =
+    state.subjectId ||
+    state.consentRecord?.subjectId ||
+    (sessionToken ? sessionSubjectId || localSubjectId : localSubjectId || sessionSubjectId) ||
+    "";
+
+  return { activeToken, activeSubjectId };
+}
+
 const EMPTY_PERMISSIONS = {
   voiceVerification: false,
   aiTraining: false,
@@ -55,14 +93,19 @@ const EMPTY_PERMISSIONS = {
 
 export default function PermissionDrawer({ opened, onClose, mode = "manage", onUpdated }: Props) {
   const router = useRouter();
-  const { permissions, consentRecord, token, subjectId, setPermissions, setConsentRecord } = useAppStore();
+  const { consentRecord, subjectId, setPermissions, setConsentRecord, setSubjectId } = useAppStore();
   const hasActiveConsent = Boolean(consentRecord?.id && consentRecord.status !== "revoked");
-  const [values, setValues] = useState(hasActiveConsent ? permissions : EMPTY_PERMISSIONS);
+  const [values, setValues] = useState(EMPTY_PERMISSIONS);
   const [duration, setDuration] = useState("365");
-  const [expiryDate, setExpiryDate] = useState(() => toDateInputValue(consentRecord?.expiresAt));
+  const [expiryDate, setExpiryDate] = useState(() =>
+    consentRecord?.id && consentRecord.status !== "revoked"
+      ? toDateInputValue(consentRecord.expiresAt)
+      : "",
+  );
   const [replacingVoice, setReplacingVoice] = useState(false);
   const [voiceFile, setVoiceFile] = useState<File | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [currentTime, setCurrentTime] = useState(0);
@@ -71,35 +114,132 @@ export default function PermissionDrawer({ opened, onClose, mode = "manage", onU
 
   useEffect(() => {
     if (!opened) return;
+    const controller = new AbortController();
+
     const timer = window.setTimeout(() => {
+      const state = useAppStore.getState();
+      const activeConsent =
+        state.consentRecord?.id && state.consentRecord.status !== "revoked"
+          ? state.permissions
+          : EMPTY_PERMISSIONS;
       setCurrentTime(Date.now());
-      setValues(
-        consentRecord?.id && consentRecord.status !== "revoked"
-          ? permissions
-          : EMPTY_PERMISSIONS,
+      setValues(activeConsent);
+      setExpiryDate(
+        state.consentRecord?.id && state.consentRecord.status !== "revoked"
+          ? toDateInputValue(state.consentRecord.expiresAt)
+          : "",
       );
-      setExpiryDate(toDateInputValue(consentRecord?.expiresAt));
       setReplacingVoice(false);
       setVoiceFile(null);
+      setReviewing(false);
       setError("");
+
+      if (mode !== "manage") return;
+
+      const { activeToken } = getStoredAuth();
+      if (!activeToken) {
+        setError("Your session has expired. Please sign in again.");
+        return;
+      }
+
+      setSyncing(true);
+      void (async () => {
+        try {
+          const response = await fetch("/api/consent", {
+            headers: { Authorization: `Bearer ${activeToken}` },
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          const data: unknown = await response.json().catch(() => null);
+          if (controller.signal.aborted) return;
+
+          if (response.status === 401) {
+            setError("Your session has expired. Please sign in again.");
+            return;
+          }
+          if (response.status === 404) {
+            setConsentRecord(null);
+            setPermissions(EMPTY_PERMISSIONS);
+            setValues(EMPTY_PERMISSIONS);
+            setExpiryDate("");
+            return;
+          }
+          if (!response.ok || !isRecord(data)) {
+            const message =
+              isRecord(data) && typeof data.error === "string"
+                ? data.error
+                : "Unable to load your current consent settings.";
+            setError(message);
+            return;
+          }
+
+          const sid = typeof data.subjectId === "string" ? data.subjectId : "";
+          if (sid) setSubjectId(sid);
+
+          const rec = data.record ? toConsentRecord(data.record, sid) : null;
+          setConsentRecord(rec);
+
+          const latest = isRecord(data.latestPermissions) ? data.latestPermissions : null;
+          const nextPermissions = latest
+            ? {
+                voiceVerification: latest.voice === true,
+                aiTraining: latest.ai === true,
+                commercialUse: latest.comm === true,
+              }
+            : rec && rec.status !== "revoked"
+              ? {
+                  voiceVerification: rec.allowVoiceVerification === true,
+                  aiTraining: rec.allowAiTraining === true,
+                  commercialUse: rec.allowCommercialUse === true,
+                }
+              : EMPTY_PERMISSIONS;
+
+          setPermissions(nextPermissions);
+          setValues(rec && rec.status !== "revoked" ? nextPermissions : EMPTY_PERMISSIONS);
+          setExpiryDate(rec && rec.status !== "revoked" ? toDateInputValue(rec.expiresAt) : "");
+        } catch (syncError: unknown) {
+          if (controller.signal.aborted) return;
+          setError(
+            syncError instanceof Error
+              ? syncError.message
+              : "Unable to load your current consent settings.",
+          );
+        } finally {
+          if (!controller.signal.aborted) {
+            setSyncing(false);
+          }
+        }
+      })();
     }, 0);
-    return () => window.clearTimeout(timer);
-  }, [consentRecord?.expiresAt, consentRecord?.id, consentRecord?.status, opened, permissions]);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [mode, opened, setConsentRecord, setPermissions, setSubjectId]);
 
   const updatePermission = (key: PermissionKey, checked: boolean) => {
     setValues((current) => ({ ...current, [key]: checked }));
   };
 
   const persistPermissions = async (revokeAll = false) => {
-    const activeSubjectId =
-      subjectId ||
-      consentRecord?.subjectId ||
-      (typeof window !== "undefined"
-        ? localStorage.getItem("subjectId") || sessionStorage.getItem("subjectId")
-        : null);
+    if (saving || syncing) return;
+
+    const { activeToken, activeSubjectId } = getStoredAuth();
     if (!activeSubjectId) {
       router.push("/consent");
       onClose();
+      return;
+    }
+    if (!activeToken) {
+      setError("Your session has expired. Please sign in again.");
+      return;
+    }
+
+    const currentRecord = useAppStore.getState().consentRecord;
+    const updating = mode === "manage" && Boolean(currentRecord?.id && currentRecord.status !== "revoked");
+    if (revokeAll && !currentRecord?.id) {
+      setError("No active consent record exists to revoke.");
       return;
     }
 
@@ -108,12 +248,6 @@ export default function PermissionDrawer({ opened, onClose, mode = "manage", onU
     const next = revokeAll
       ? { voiceVerification: false, aiTraining: false, commercialUse: false }
       : values;
-    const activeToken =
-      token ||
-      (typeof window !== "undefined"
-        ? localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken")
-        : null);
-    const updating = mode === "manage" && Boolean(consentRecord?.id);
     let nextExpiresAtIso: string | undefined;
     if (!revokeAll && expiryDate) {
       const parsed = new Date(`${expiryDate}T23:59:59.000Z`);
@@ -129,11 +263,11 @@ export default function PermissionDrawer({ opened, onClose, mode = "manage", onU
       if (!revokeAll && voiceFile) {
         const voiceForm = new FormData();
         voiceForm.append("file", voiceFile);
-        if (consentRecord?.id) voiceForm.append("consentId", consentRecord.id);
+        if (currentRecord?.id) voiceForm.append("consentId", currentRecord.id);
 
         const voiceResponse = await fetch("/api/consent/voice", {
           method: "POST",
-          headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : undefined,
+          headers: { Authorization: `Bearer ${activeToken}` },
           body: voiceForm,
         });
         const voiceData = await voiceResponse.json().catch(() => ({}));
@@ -142,16 +276,17 @@ export default function PermissionDrawer({ opened, onClose, mode = "manage", onU
         }
       }
 
+      const shouldPatch = revokeAll ? Boolean(currentRecord?.id) : updating;
       const response = await fetch("/api/consent", {
-        method: updating ? "PATCH" : "POST",
+        method: shouldPatch ? "PATCH" : "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(activeToken ? { Authorization: `Bearer ${activeToken}` } : {}),
+          Authorization: `Bearer ${activeToken}`,
         },
         body: JSON.stringify(
-          updating
+          shouldPatch
             ? {
-                consentId: consentRecord?.id,
+                consentId: currentRecord?.id,
                 action: revokeAll ? "revoke" : "update",
                 ...(nextExpiresAtIso ? { expiresAt: nextExpiresAtIso } : {}),
                 permissions: {
@@ -171,22 +306,53 @@ export default function PermissionDrawer({ opened, onClose, mode = "manage", onU
               },
         ),
       });
-      const data = await response.json().catch(() => ({}));
+      const data: unknown = await response.json().catch(() => null);
       if (!response.ok) {
-        throw new Error(data.error || data.message || "Unable to save consent choices.");
+        const message =
+          isRecord(data) && typeof data.error === "string"
+            ? data.error
+            : isRecord(data) && typeof data.message === "string"
+              ? data.message
+              : "Unable to save consent choices.";
+        throw new Error(message);
       }
 
-      const record = data.record || data;
-      setValues(next);
-      setPermissions(next);
+      const rawRecord = isRecord(data) && isRecord(data.record) ? data.record : data;
+      if (!isRecord(rawRecord) || typeof rawRecord.id !== "string") {
+        throw new Error("Consent service returned an invalid response.");
+      }
+
+      const nextStatus =
+        typeof rawRecord.status === "string"
+          ? rawRecord.status
+          : revokeAll
+            ? "revoked"
+            : "granted";
+      const persistedPermissions = revokeAll
+        ? EMPTY_PERMISSIONS
+        : {
+            voiceVerification:
+              typeof rawRecord.allowVoiceVerification === "boolean"
+                ? rawRecord.allowVoiceVerification
+                : next.voiceVerification,
+            aiTraining:
+              typeof rawRecord.allowAiTraining === "boolean"
+                ? rawRecord.allowAiTraining
+                : next.aiTraining,
+            commercialUse:
+              typeof rawRecord.allowCommercialUse === "boolean"
+                ? rawRecord.allowCommercialUse
+                : next.commercialUse,
+          };
+
+      setValues(persistedPermissions);
+      setPermissions(persistedPermissions);
       setConsentRecord({
-        ...(consentRecord || {}),
-        ...(record || {}),
-        subjectId: record.subjectId || activeSubjectId,
-        status: revokeAll || !Object.values(next).some(Boolean) ? "revoked" : "granted",
-        allowVoiceVerification: next.voiceVerification,
-        allowAiTraining: next.aiTraining,
-        allowCommercialUse: next.commercialUse,
+        ...(currentRecord || {}),
+        ...(toConsentRecord(rawRecord, activeSubjectId) || {}),
+        subjectId: typeof rawRecord.subjectId === "string" ? rawRecord.subjectId : activeSubjectId,
+        status: nextStatus,
+        ...persistedPermissions,
       });
       onUpdated?.();
       if (typeof window !== "undefined") {
@@ -208,7 +374,12 @@ export default function PermissionDrawer({ opened, onClose, mode = "manage", onU
   return (
     <Drawer
       opened={opened}
-      onClose={onClose}
+      onClose={() => {
+        if (!saving) onClose();
+      }}
+      closeOnClickOutside={!saving}
+      closeOnEscape={!saving}
+      withCloseButton={!saving}
       position="right"
       size={560}
       title={
@@ -238,6 +409,9 @@ export default function PermissionDrawer({ opened, onClose, mode = "manage", onU
                   : "Nothing is approved for you. Turn on only what you are comfortable with."}
               </Text>
             </Stack>
+          )}
+          {syncing && (
+            <Text size="xs" c="dimmed">Loading current consent settings…</Text>
           )}
           {error && (
             <Alert color="red" icon={<IconAlertCircle size={16} />} title="Could not save">
@@ -389,21 +563,28 @@ export default function PermissionDrawer({ opened, onClose, mode = "manage", onU
                   color="red"
                   onClick={() => persistPermissions(true)}
                   loading={saving}
+                  disabled={saving || syncing || !hasActiveConsent}
                 >
                   Revoke all
                 </Button>
-                <Button onClick={() => persistPermissions()} loading={saving}>Done</Button>
+                <Button onClick={() => persistPermissions()} loading={saving} disabled={saving || syncing}>
+                  Done
+                </Button>
               </>
             ) : (
               <>
                 <Button
                   variant="default"
                   onClick={() => (reviewing ? setReviewing(false) : onClose())}
-                  disabled={saving}
+                  disabled={saving || syncing}
                 >
                   {reviewing ? "Back" : "Cancel"}
                 </Button>
-                <Button onClick={() => (reviewing ? persistPermissions() : setReviewing(true))} loading={saving}>
+                <Button
+                  onClick={() => (reviewing ? persistPermissions() : setReviewing(true))}
+                  loading={saving}
+                  disabled={saving || syncing}
+                >
                   {reviewing ? "Confirm choices" : "Review choices"}
                 </Button>
               </>
