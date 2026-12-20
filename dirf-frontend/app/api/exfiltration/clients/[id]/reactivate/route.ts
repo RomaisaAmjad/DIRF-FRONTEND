@@ -24,7 +24,7 @@ export async function POST(
         },
         body: JSON.stringify(body),
         cache: "no-store",
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(20000),
       },
     );
     const data = await readJsonResponse(response);
@@ -33,6 +33,19 @@ export async function POST(
       { status: response.status },
     );
   } catch (error: unknown) {
+    const isTimeout =
+      error instanceof Error &&
+      (error.name === "TimeoutError" || error.name === "AbortError");
+    if (isTimeout) {
+      return NextResponse.json(
+        {
+          error:
+            "Reactivation request timed out while waiting for the backend. The client app may have already been reactivated — refresh threats before retrying.",
+          timedOut: true,
+        },
+        { status: 504 },
+      );
+    }
     return NextResponse.json(
       { error: getErrorMessage(error, "Exfiltration service is unavailable.") },
       { status: 503 },
