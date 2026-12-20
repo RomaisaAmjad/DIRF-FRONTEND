@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendHeaders, getBackendUrl, getErrorMessage, isRecord, readJsonResponse } from "./backend";
+import { getBackendHeaders, getBackendUrl, isRecord, readJsonResponse } from "./backend";
 
 export async function proxyAlertTrigger(request: NextRequest) {
   let body: unknown;
@@ -27,9 +27,8 @@ export async function proxyAlertTrigger(request: NextRequest) {
       data ?? { success: false, error: "Alert service returned an empty response." },
       { status: response.status },
     );
-  } catch (error: unknown) {
-    const message = getErrorMessage(error, "Unable to connect to the alert service.");
-    console.error("Alert trigger proxy error:", message);
+  } catch {
+    console.error("Alert trigger proxy request failed.");
     return NextResponse.json(
       { success: false, error: "Unable to connect to the alert service." },
       { status: 503 },

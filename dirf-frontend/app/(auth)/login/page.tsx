@@ -16,7 +16,7 @@ import {
 import { IconAlertCircle } from "@tabler/icons-react";
 import { useAppStore } from "@/app/store/useAppStore";
 import AuthFrame from "@/app/components/AuthFrame";
-import { getAuthCredentials, getAuthErrorMessage } from "@/app/lib/authResponse";
+import { getAuthCredentials, getAuthErrorMessage, isDemoAuthResponse } from "@/app/lib/authResponse";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -45,7 +45,7 @@ export default function LoginPage() {
       const { token, subjectId, fullName, role } = getAuthCredentials(data);
       const username = fullName || email.split("@")[0] || "User";
       setUserData({ name: username, email });
-      login(username, email, token, subjectId, rememberMe, role);
+      login(username, email, token, subjectId, rememberMe, role, isDemoAuthResponse(data) ? "demo" : "backend");
       router.push("/dashboard");
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : "Unable to sign in.");

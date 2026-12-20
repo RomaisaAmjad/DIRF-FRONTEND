@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   getBackendUrl,
-  getErrorMessage,
   readJsonResponse,
 } from "../../_lib/backend";
 
@@ -54,8 +53,8 @@ export async function POST(request: NextRequest) {
       data ?? { error: "Enrollment service returned an empty response." },
       { status: response.status },
     );
-  } catch (error: unknown) {
-    console.error("Voice enrollment proxy error:", getErrorMessage(error, "Unknown backend error."));
+  } catch {
+    console.error("Voice enrollment proxy request failed.");
     return NextResponse.json(
       { error: "Unable to connect to the voice enrollment service." },
       { status: 503 },

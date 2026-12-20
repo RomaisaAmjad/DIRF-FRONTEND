@@ -1,10 +1,11 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendUrl, getErrorMessage, isRecord, readJsonResponse } from "./backend";
+import { getBackendUrl, isRecord, readJsonResponse } from "./backend";
+import { isDemoAuthEnabled } from "../../lib/fallbacks";
 
 function demoAuthResponse(email: string, name?: string) {
   const secret = process.env.AEGIS_DEMO_AUTH_SECRET;
-  if (process.env.NODE_ENV === "production" || process.env.AEGIS_DEMO_AUTH_ENABLED !== "true" || !secret) {
+  if (!isDemoAuthEnabled() || !secret) {
     return NextResponse.json(
       { error: "Authentication service is unavailable. Please try again later." },
       { status: 503 },
@@ -17,7 +18,7 @@ function demoAuthResponse(email: string, name?: string) {
     JSON.stringify({
       sub: userId,
       email,
-      role: "user",
+      role: "identity_subject",
       ...(name ? { name } : {}),
       iat: Math.floor(Date.now() / 1000),
       exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60,
@@ -30,8 +31,9 @@ function demoAuthResponse(email: string, name?: string) {
 
   return NextResponse.json({
     success: true,
+    source: "demo",
     token: `${tokenHeader}.${tokenPayload}.${tokenSignature}`,
-    user: { id: userId, subjectId: userId, email, ...(name ? { name } : {}) },
+    user: { id: userId, subjectId: userId, email, role: "identity_subject", ...(name ? { name } : {}) },
   });
 }
 
@@ -72,8 +74,8 @@ export async function handleAuthRequest(request: NextRequest, action: "login" | 
     return NextResponse.json(data ?? { error: "Authentication service returned an empty response." }, {
       status: response.status,
     });
-  } catch (error: unknown) {
-    console.error(`${action} backend request failed:`, getErrorMessage(error, "Unknown backend error."));
+  } catch {
+    console.error("Authentication backend request failed.");
     return demoAuthResponse(email, name);
   }
 }

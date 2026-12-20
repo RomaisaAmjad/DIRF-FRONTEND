@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   getBackendHeaders,
   getBackendUrl,
-  getErrorMessage,
   isRecord,
   readJsonResponse,
 } from "../_lib/backend";
@@ -58,8 +57,8 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json(data);
-  } catch (error: unknown) {
-    console.error("Clone detection proxy error:", getErrorMessage(error, "Unknown backend error."));
+  } catch {
+    console.error("Clone detection proxy request failed.");
     return NextResponse.json(
       { error: "Voice verification service is unavailable. No verification decision was made." },
       { status: 503 },

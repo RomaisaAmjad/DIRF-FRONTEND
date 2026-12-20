@@ -30,6 +30,10 @@ export function getAuthCredentials(value: unknown) {
   };
 }
 
+export function isDemoAuthResponse(value: unknown) {
+  return isRecord(value) && value.source === "demo";
+}
+
 export function getAuthErrorMessage(value: unknown, fallback: string) {
   if (!isRecord(value)) return fallback;
   if (typeof value.error === "string") return value.error;

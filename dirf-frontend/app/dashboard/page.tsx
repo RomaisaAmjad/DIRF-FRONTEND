@@ -30,7 +30,9 @@ import {
   IconTrash,
 } from "@tabler/icons-react";
 import { useAppStore, type ConsentRecordInfo } from "../store/useAppStore";
+import { isLocalConsentFallbackSource } from "../lib/fallbacks";
 import AppShellLayout from "../components/AppShellLayout";
+import FallbackNotice from "../components/FallbackNotice";
 import PermissionDrawer from "../components/PermissionDrawer";
 import RoyaltyLedgerCard from "../components/RoyaltyLedgerCard";
 import { buildScopedPaginatedUrl } from "../lib/pagination";
@@ -71,7 +73,11 @@ function isAuditEntry(value: unknown): value is AuditEntry {
   );
 }
 
-function consentRecordFrom(value: unknown, subjectId: string): ConsentRecordInfo | null {
+function consentRecordFrom(
+  value: unknown,
+  subjectId: string,
+  source: "backend" | "local" | null,
+): ConsentRecordInfo | null {
   if (!isRecord(value)) return null;
   return {
     id: typeof value.id === "string" ? value.id : undefined,
@@ -84,6 +90,7 @@ function consentRecordFrom(value: unknown, subjectId: string): ConsentRecordInfo
     allowVoiceVerification: value.allowVoiceVerification === true,
     allowAiTraining: value.allowAiTraining === true,
     allowCommercialUse: value.allowCommercialUse === true,
+    source: source ?? (value.source === "local" ? "local" : "backend"),
   };
 }
 
@@ -164,6 +171,9 @@ export default function DashboardPage() {
   const [chainValid, setChainValid] = useState<boolean | null>(null);
   const [chainVerificationLoading, setChainVerificationLoading] = useState(false);
   const [consentLoaded, setConsentLoaded] = useState(false);
+  const [consentSource, setConsentSource] = useState<"backend" | "local" | null>(
+    consentRecord?.source ?? null,
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -202,6 +212,13 @@ export default function DashboardPage() {
           }
           const data: unknown = await response.json();
           if (!isRecord(data)) throw new Error("Consent service returned an invalid response.");
+          const responseSource =
+            isLocalConsentFallbackSource(data.source)
+              ? "local"
+              : data.source === "backend"
+                ? "backend"
+                : null;
+          setConsentSource(responseSource);
           if (typeof data.subjectId === "string") setSubjectId(data.subjectId);
 
           const recordSubjectId =
@@ -209,7 +226,7 @@ export default function DashboardPage() {
           if (data.record === null) {
             setConsentRecord(null);
           } else if (data.record !== undefined) {
-            const record = consentRecordFrom(data.record, recordSubjectId);
+            const record = consentRecordFrom(data.record, recordSubjectId, responseSource);
             if (record) setConsentRecord(record);
           }
 
@@ -246,7 +263,7 @@ export default function DashboardPage() {
         })
         .catch((error: unknown) => {
           if (error instanceof DOMException && error.name === "AbortError") return;
-          console.error("Failed to sync server permissions:", error);
+          console.error("Failed to sync server permissions.");
         })
         .finally(() => {
           setConsentLoaded(true);
@@ -385,7 +402,7 @@ export default function DashboardPage() {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to load overview data.";
       setOverviewError(message);
-      console.error("Failed to load overview data:", message);
+      console.error("Failed to load overview data.");
     } finally {
       setStatsLoading(false);
     }
@@ -445,7 +462,7 @@ export default function DashboardPage() {
 
   const ledgerSource = ledgerView === "mutations" ? mutationSource : auditSource;
   const ledgerSourceText = ledgerSource === "local"
-    ? "Showing process-local records."
+    ? ""
     : ledgerSource === "backend"
       ? "Showing backend records."
       : "";
@@ -462,6 +479,7 @@ export default function DashboardPage() {
           {overviewError}
         </Alert>
       )}
+      <FallbackNotice kind="consent" source={consentSource} />
 
       <SimpleGrid cols={{ base: 1, md: 2 }} spacing="sm">
         <Paper p="md" mih={238}>
@@ -530,10 +548,31 @@ export default function DashboardPage() {
           label="Audit events, 24h"
           value={statsLoading ? "—" : auditCount24h}
           description={
-            <Group gap={6} c={chainValid === false ? "red.7" : chainValid === true ? "success.7" : "dimmed"}>
-              {chainValid === false ? <IconAlertCircle size={14} /> : chainValid === true ? <IconCheck size={14} /> : <IconClock size={14} />}
+            <Group
+              gap={6}
+              c={
+                auditSource === "local"
+                  ? "yellow.8"
+                  : chainValid === false
+                    ? "red.7"
+                    : chainValid === true
+                      ? "success.7"
+                      : "dimmed"
+              }
+            >
+              {auditSource === "local" || chainValid === null
+                ? <IconClock size={14} />
+                : chainValid
+                  ? <IconCheck size={14} />
+                  : <IconAlertCircle size={14} />}
               <Text size="sm" c="inherit">
-                {chainValid === true ? "Hash chain intact" : chainValid === false ? "Chain integrity issue" : "Not verified"}
+                {auditSource === "local"
+                  ? "Local-only check — not real evidence"
+                  : chainValid === true
+                    ? "Hash chain intact"
+                    : chainValid === false
+                      ? "Chain integrity issue"
+                      : "Not verified"}
               </Text>
             </Group>
           }
@@ -541,6 +580,7 @@ export default function DashboardPage() {
         <RoyaltyLedgerCard />
       </SimpleGrid>
 
+      <FallbackNotice kind="audit" source={ledgerSource} />
       <Paper p={0}>
         <Tabs
           value={ledgerView}
@@ -552,7 +592,9 @@ export default function DashboardPage() {
         >
           <Group justify="space-between" p="md" align="center">
             <Stack gap={2}>
-              <Title order={3} size={18}>Tamper-proof audit ledger</Title>
+              <Title order={3} size={18}>
+                {ledgerSource === "local" ? "Process-local audit preview" : "Tamper-proof audit ledger"}
+              </Title>
               <Text size="xs" c="dimmed">
                 Review the hash chain or inspect recorded data mutations.
               </Text>
@@ -562,8 +604,12 @@ export default function DashboardPage() {
             </Stack>
             <Group gap="md">
               <Tabs.List>
-                <Tabs.Tab value="chain">Audit Hash-Chain (Mod 3)</Tabs.Tab>
-                <Tabs.Tab value="mutations">Forensic Mutations (Mod 14)</Tabs.Tab>
+                <Tabs.Tab value="chain">
+                  {auditSource === "local" ? "Local chain preview" : "Audit Hash-Chain (Mod 3)"}
+                </Tabs.Tab>
+                <Tabs.Tab value="mutations">
+                  {mutationSource === "local" ? "Local mutation preview" : "Forensic Mutations (Mod 14)"}
+                </Tabs.Tab>
               </Tabs.List>
               {ledgerView === "chain" && (
                 <Button variant="default" size="sm" onClick={verifyChain} loading={chainVerificationLoading}>
@@ -590,8 +636,11 @@ export default function DashboardPage() {
                     </Table.Thead>
                     <Table.Tbody>
                       {auditLogs.map((entry) => {
-                        const entryValid =
-                          typeof entry.hashValid === "boolean" ? entry.hashValid : chainValid;
+                        const entryValid = ledgerSource === "local"
+                          ? null
+                          : typeof entry.hashValid === "boolean"
+                            ? entry.hashValid
+                            : chainValid;
                         return (
                           <Table.Tr key={entry.id}>
                             <Table.Td>#{entry.id}</Table.Td>
@@ -600,9 +649,35 @@ export default function DashboardPage() {
                             <Table.Td ff="monospace" fz="xs">{entry.hash ? `${entry.hash.slice(0, 10)}…${entry.hash.slice(-6)}` : "—"}</Table.Td>
                             <Table.Td>{new Date(entry.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</Table.Td>
                             <Table.Td>
-                              <Group gap={5} c={entryValid === false ? "red.7" : entryValid === true ? "success.7" : "dimmed"} wrap="nowrap">
-                                {entryValid === false ? <IconAlertCircle size={15} /> : entryValid === true ? <IconCheck size={15} /> : <IconClock size={15} />}
-                                <Text size="xs" fw={600}>{entryValid === false ? "Broken" : entryValid === true ? "Chained" : "Unverified"}</Text>
+                              <Group
+                                gap={5}
+                                c={
+                                  ledgerSource === "local"
+                                    ? "yellow.8"
+                                    : entryValid === false
+                                      ? "red.7"
+                                      : entryValid === true
+                                        ? "success.7"
+                                        : "dimmed"
+                                }
+                                wrap="nowrap"
+                              >
+                                {ledgerSource === "local"
+                                  ? <IconClock size={15} />
+                                  : entryValid === false
+                                    ? <IconAlertCircle size={15} />
+                                    : entryValid === true
+                                      ? <IconCheck size={15} />
+                                      : <IconClock size={15} />}
+                                <Text size="xs" fw={600}>
+                                  {ledgerSource === "local"
+                                    ? "Local only"
+                                    : entryValid === false
+                                      ? "Broken"
+                                      : entryValid === true
+                                        ? "Chained"
+                                        : "Unverified"}
+                                </Text>
                               </Group>
                             </Table.Td>
                           </Table.Tr>
