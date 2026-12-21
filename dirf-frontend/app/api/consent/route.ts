@@ -6,7 +6,6 @@ import {
   setLatestServerPermissions,
 } from "../_lib/auditStore";
 import {
-  getBackendHeaders,
   getBackendUrl,
   isRecord,
   readJsonResponse,
@@ -44,6 +43,11 @@ function permissionsFromBody(body: Record<string, unknown>) {
 }
 
 export async function POST(request: NextRequest) {
+  const authorization = request.headers.get("authorization");
+  if (!authorization?.startsWith("Bearer ")) {
+    return NextResponse.json({ success: false, error: "Sign in to manage consent." }, { status: 401 });
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -62,7 +66,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ success: false, error: "A valid subject ID is required." }, { status: 400 });
   }
 
-  const authorization = request.headers.get("authorization");
   const requestedExpiry = typeof body.expiresAt === "string" ? new Date(body.expiresAt) : null;
   const expiresAt = requestedExpiry && !Number.isNaN(requestedExpiry.getTime())
     ? requestedExpiry.toISOString()
@@ -71,9 +74,7 @@ export async function POST(request: NextRequest) {
   try {
     const response = await fetch(getBackendUrl("/api/consent"), {
       method: "POST",
-      headers: authorization
-        ? { "Content-Type": "application/json", Authorization: authorization }
-        : getBackendHeaders(true),
+      headers: { "Content-Type": "application/json", Authorization: authorization },
       body: JSON.stringify({
         subjectId,
         allowVoiceVerification: permissions.voice,
@@ -212,6 +213,11 @@ export async function GET(request: NextRequest) {
 }
 
 export async function PATCH(request: NextRequest) {
+  const authorization = request.headers.get("authorization");
+  if (!authorization?.startsWith("Bearer ")) {
+    return NextResponse.json({ success: false, error: "Sign in to manage consent." }, { status: 401 });
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -232,7 +238,6 @@ export async function PATCH(request: NextRequest) {
         comm: requestedPermissions.allowCommercialUse === true,
       };
   const status = action === "revoke" ? "revoked" : "granted";
-  const authorization = request.headers.get("authorization");
   const permissionChanges: Record<string, unknown> = {
     allowVoiceVerification: permissions.voice,
     allowAiTraining: permissions.ai,
@@ -249,9 +254,7 @@ export async function PATCH(request: NextRequest) {
   try {
     const response = await fetch(getBackendUrl(endpoint), {
       method: "PATCH",
-      headers: authorization
-        ? { "Content-Type": "application/json", Authorization: authorization }
-        : getBackendHeaders(true),
+      headers: { "Content-Type": "application/json", Authorization: authorization },
       body: action === "revoke" ? undefined : JSON.stringify(permissionChanges),
       signal: AbortSignal.timeout(CONSENT_BACKEND_TIMEOUT_MS),
       cache: "no-store",

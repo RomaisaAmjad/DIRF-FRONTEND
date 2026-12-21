@@ -1,10 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendHeaders, getBackendUrl, readJsonResponse } from "../../../_lib/backend";
+import { getBackendUrl, readJsonResponse } from "../../../_lib/backend";
 
-export async function PATCH(
+async function handleMarkAsRead(
   request: NextRequest,
-  context: { params: Promise<{ alertId: string }> }
+  context: { params: Promise<{ alertId: string }> },
+  method: "PATCH" | "PUT"
 ) {
+  const authorization = request.headers.get("authorization");
+  if (!authorization?.startsWith("Bearer ")) {
+    return NextResponse.json(
+      { success: false, error: "Sign in to update alerts." },
+      { status: 401 }
+    );
+  }
+
   try {
     const { alertId } = await context.params;
 
@@ -16,8 +25,11 @@ export async function PATCH(
     }
 
     const response = await fetch(getBackendUrl(`/api/alerts/${encodeURIComponent(alertId)}/read`), {
-      method: "PATCH",
-      headers: getBackendHeaders(true),
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: authorization,
+      },
       signal: AbortSignal.timeout(6000),
       cache: "no-store",
     });
@@ -36,4 +48,18 @@ export async function PATCH(
       { status: 503 }
     );
   }
+}
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ alertId: string }> }
+) {
+  return handleMarkAsRead(request, context, "PATCH");
+}
+
+export async function PUT(
+  request: NextRequest,
+  context: { params: Promise<{ alertId: string }> }
+) {
+  return handleMarkAsRead(request, context, "PUT");
 }

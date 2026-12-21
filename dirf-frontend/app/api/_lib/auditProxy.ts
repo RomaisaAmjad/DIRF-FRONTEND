@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendHeaders, getBackendUrl, isRecord, readJsonResponse } from "./backend";
+import { getBackendUrl, isRecord, readJsonResponse } from "./backend";
 import { isLocalAuditFallbackEnabled } from "../../lib/fallbacks";
 
 const FORWARDED_PARAMS = ["consentId", "consent_id", "page", "limit"] as const;
@@ -21,14 +21,18 @@ export async function proxyAuditEndpoint(
   buildFallback: (consentId: string | null, page: number, limit: number) => Record<string, unknown>,
   label: string,
 ) {
+  const authorization = request.headers.get("authorization");
+  if (!authorization?.startsWith("Bearer ")) {
+    return NextResponse.json({ error: "Sign in to view audit logs." }, { status: 401 });
+  }
+
   const consentId =
     request.nextUrl.searchParams.get("consentId") ||
     request.nextUrl.searchParams.get("consent_id");
   const page = Math.max(1, Number.parseInt(request.nextUrl.searchParams.get("page") || "1", 10) || 1);
   const limit = Math.max(1, Math.min(100, Number.parseInt(request.nextUrl.searchParams.get("limit") || "10", 10) || 10));
 
-  const authorization = request.headers.get("authorization");
-  const headers = authorization ? { Authorization: authorization } : getBackendHeaders(false);
+  const headers = { Authorization: authorization };
 
   try {
     const response = await fetch(buildForwardedBackendUrl(request, backendPath), {

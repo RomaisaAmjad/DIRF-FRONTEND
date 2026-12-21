@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAuditLedger, verifyAuditLedger } from "../../_lib/auditStore";
-import { getBackendHeaders, readJsonResponse } from "../../_lib/backend";
+import { readJsonResponse } from "../../_lib/backend";
 import { buildForwardedBackendUrl } from "../../_lib/auditProxy";
 import { isLocalAuditFallbackEnabled } from "../../../lib/fallbacks";
 
 export async function GET(request: NextRequest) {
   const authorization = request.headers.get("authorization");
-  const headers = authorization ? { Authorization: authorization } : getBackendHeaders(false);
+  if (!authorization?.startsWith("Bearer ")) {
+    return NextResponse.json({ error: "Sign in to verify audit logs." }, { status: 401 });
+  }
+  const headers = { Authorization: authorization };
 
   try {
     const response = await fetch(buildForwardedBackendUrl(request, "/api/audit-log"), {

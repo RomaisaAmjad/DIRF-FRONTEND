@@ -1,37 +1,39 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const BACKEND_URL =
-  process.env.BACKEND_URL ||
-  process.env.DIRF_BACKEND_URL ||
-  "http://127.0.0.1:5000";
-const API_KEY = process.env.DIRF_API_KEY || "key-1787789651067";
-const API_SECRET = process.env.DIRF_API_SECRET || "verification-secret";
+import {
+  getBackendHeaders,
+  getBackendUrl,
+  isRecord,
+  readJsonResponse,
+} from "../_lib/backend";
 
 export async function POST(request: NextRequest) {
-  try {
-    const body = await request.json().catch(() => null);
+  const body = await request.json().catch(() => null);
 
-    if (!body || typeof body !== "object" || !body.subjectId) {
-      return NextResponse.json(
-        { error: "subjectId is required in request body" },
-        { status: 400 }
-      );
-    }
-
-    const response = await fetch(
-      `${BACKEND_URL}/api/training/authorize`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-api-key": API_KEY,
-          "x-api-secret": API_SECRET,
-        },
-        body: JSON.stringify({ subjectId: body.subjectId }),
-      }
+  if (!isRecord(body) || !body.subjectId) {
+    return NextResponse.json(
+      { error: "subjectId is required in request body" },
+      { status: 400 }
     );
+  }
 
-    const data = await response.json().catch(() => ({}));
+  const headers = getBackendHeaders(true);
+  if (!headers["x-api-key"] || !headers["x-api-secret"]) {
+    console.warn("[Training Authorization Proxy] Service credentials are not configured.");
+    return NextResponse.json(
+      { error: "Training authorization service credentials are not configured." },
+      { status: 503 }
+    );
+  }
+
+  try {
+    const response = await fetch(getBackendUrl("/api/training/authorize"), {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ subjectId: body.subjectId }),
+      signal: AbortSignal.timeout(6000),
+    });
+
+    const data = (await readJsonResponse(response)) ?? {};
 
     return NextResponse.json(data, {
       status: response.status,
