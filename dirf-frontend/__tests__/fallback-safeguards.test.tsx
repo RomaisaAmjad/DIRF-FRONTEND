@@ -34,10 +34,13 @@ function authRequest() {
   });
 }
 
-function consentRequest() {
+function consentRequest(withAuth = true) {
   return new NextRequest("http://localhost:3000/api/consent", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(withAuth ? { Authorization: "Bearer test-token" } : {}),
+    },
     body: JSON.stringify({
       subjectId: "test-subject",
       email: "demo@example.test",
@@ -47,8 +50,10 @@ function consentRequest() {
   });
 }
 
-function auditRequest() {
-  return new NextRequest("http://localhost:3000/api/audit-log");
+function auditRequest(withAuth = true) {
+  return new NextRequest("http://localhost:3000/api/audit-log", {
+    headers: withAuth ? { Authorization: "Bearer test-token" } : undefined,
+  });
 }
 
 describe("fallback safeguards", () => {
@@ -133,6 +138,22 @@ describe("fallback safeguards", () => {
     );
     expect(screen.getByRole("alert")).toHaveTextContent("Demo authentication");
     useAppStore.getState().logout();
+  });
+
+  it("requires user Bearer authorization for consent and audit proxies", async () => {
+    const consentResponse = await postConsent(consentRequest(false));
+    expect(consentResponse.status).toBe(401);
+
+    const auditResponse = await proxyAuditEndpoint(
+      auditRequest(false),
+      "/api/audit-log",
+      () => ({ logs: [] }),
+      "Audit",
+    );
+    expect(auditResponse.status).toBe(401);
+
+    const verifyResponse = await verifyAudit(auditRequest(false));
+    expect(verifyResponse.status).toBe(401);
   });
 
   it("does not create local consent data when disabled or in production", async () => {

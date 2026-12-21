@@ -210,7 +210,15 @@ export default function AssetRightsPage() {
     setAuditLoading(true);
     setAuditError(null);
     try {
-      const response = await fetch("/api/audit-log", { cache: "no-store" });
+      const { token } = getStoredAuth();
+      if (!token) {
+        setAuditEntries([]);
+        return;
+      }
+      const response = await fetch("/api/audit-log", {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+      });
       if (!response.ok) {
         throw new Error(`Audit log returned ${response.status}`);
       }

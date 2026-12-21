@@ -1,26 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendHeaders, getBackendUrl, readJsonResponse } from "../../_lib/backend";
+import { getBackendUrl, readJsonResponse } from "../../_lib/backend";
 
 export async function GET(request: NextRequest) {
+  const authorization = request.headers.get("authorization");
+  if (!authorization?.startsWith("Bearer ")) {
+    return NextResponse.json(
+      { success: false, error: "Sign in to load alert statistics." },
+      { status: 401 }
+    );
+  }
+
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get("userId");
-
-    if (!userId) {
-      return NextResponse.json(
-        { success: false, error: "User ID is required" },
-        { status: 400 }
-      );
-    }
-
-    const backendUrl = `${getBackendUrl("/api/alerts/stats")}?userId=${encodeURIComponent(userId)}`;
-    const headers = new Headers(getBackendHeaders(true));
-    const authorization = request.headers.get("authorization");
-    if (authorization) headers.set("authorization", authorization);
-
-    const response = await fetch(backendUrl, {
+    const response = await fetch(getBackendUrl("/api/alerts/stats"), {
       method: "GET",
-      headers,
+      headers: { Authorization: authorization },
       signal: AbortSignal.timeout(6000),
       cache: "no-store",
     });

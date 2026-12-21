@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Alert,
   Button,
@@ -21,6 +22,7 @@ import {
   IconSearch,
 } from "@tabler/icons-react";
 import AppShellLayout from "../components/AppShellLayout";
+import { useAppStore } from "../store/useAppStore";
 
 type SnapshotDetails = {
   similarity: number;
@@ -83,27 +85,49 @@ function DecisionStatus({ decision }: { decision: SnapshotDetails["decision"] })
 }
 
 export default function BehavioralMemoryPage() {
-  const [subjectQuery, setSubjectQuery] = useState("");
+  const router = useRouter();
+  const { token, subjectId: storeSubjectId, setSubjectId, logout } = useAppStore();
   const [activeSubjectId, setActiveSubjectId] = useState("");
   const [filter, setFilter] = useState("all");
   const [data, setData] = useState<DriftHistoryResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const getActiveToken = useCallback(() => {
+    if (token) return token;
+    if (typeof window === "undefined") return "";
+    return localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken") || "";
+  }, [token]);
+
   const fetchHistory = useCallback(async (subjectId: string, level = "all") => {
     const trimmed = subjectId.trim();
     if (!trimmed) {
-      setError("Enter a valid Subject ID.");
+      setError("Complete voice enrollment on the Consent page to view your behavioral memory.");
       return;
     }
+    const activeToken = getActiveToken();
+    if (!activeToken) {
+      logout();
+      router.replace("/login");
+      return;
+    }
+
     setLoading(true);
     setError("");
     setActiveSubjectId(trimmed);
     try {
       const params = new URLSearchParams({ subjectId: trimmed });
       if (level !== "all") params.set("driftLevel", level);
-      const response = await fetch(`/api/behavioral-memory?${params.toString()}`);
-      const result = await response.json();
+      const response = await fetch(`/api/behavioral-memory?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${activeToken}` },
+        cache: "no-store",
+      });
+      if (response.status === 401) {
+        logout();
+        router.replace("/login");
+        return;
+      }
+      const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result?.error || "Failed to load behavioral memory.");
       setData(result);
     } catch (fetchError) {
@@ -112,18 +136,66 @@ export default function BehavioralMemoryPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [getActiveToken, logout, router]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const subjectId = new URLSearchParams(window.location.search).get("subjectId") || "";
-      if (subjectId) {
-        setSubjectQuery(subjectId);
-        void fetchHistory(subjectId, "all");
+    let cancelled = false;
+
+    async function loadOwnSubject() {
+      const activeToken = getActiveToken();
+      if (!activeToken) {
+        logout();
+        router.replace("/login");
+        return;
       }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [fetchHistory]);
+
+      const storedSubjectId =
+        storeSubjectId ||
+        (typeof window !== "undefined"
+          ? localStorage.getItem("subjectId") || sessionStorage.getItem("subjectId") || ""
+          : "");
+
+      if (storedSubjectId) {
+        if (!cancelled) {
+          setActiveSubjectId(storedSubjectId);
+          void fetchHistory(storedSubjectId, "all");
+        }
+        return;
+      }
+
+      try {
+        const res = await fetch("/api/consent", {
+          headers: { Authorization: `Bearer ${activeToken}` },
+          cache: "no-store",
+        });
+        if (res.status === 401) {
+          logout();
+          router.replace("/login");
+          return;
+        }
+        const consentData = await res.json().catch(() => ({}));
+        const resolved = consentData?.subjectId || consentData?.record?.subjectId || "";
+        if (!cancelled) {
+          if (resolved) {
+            setSubjectId(resolved);
+            setActiveSubjectId(resolved);
+            void fetchHistory(resolved, "all");
+          } else {
+            setError("No identity subject found for your account. Complete voice enrollment first.");
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setError("Unable to resolve your identity subject.");
+        }
+      }
+    }
+
+    void loadOwnSubject();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchHistory, getActiveToken, logout, router, setSubjectId, storeSubjectId]);
 
   const latest = data?.entries?.[0] || null;
   const level = latest?.driftLevel;
@@ -151,28 +223,27 @@ export default function BehavioralMemoryPage() {
       <Paper p="md">
         <Stack gap="sm">
           <Stack gap={2}>
-            <Title order={3} size={18}>Query subject drift memory</Title>
-            <Text size="sm" c="dimmed">Retrieve historical behavioral snapshots and voice drift metrics.</Text>
+            <Title order={3} size={18}>Your subject drift memory</Title>
+            <Text size="sm" c="dimmed">Retrieve your own historical behavioral snapshots and voice drift metrics.</Text>
           </Stack>
           <Group
             component="form"
             onSubmit={(event) => {
               event.preventDefault();
-              void fetchHistory(subjectQuery, filter);
+              void fetchHistory(activeSubjectId, filter);
             }}
             align="end"
           >
             <TextInput
-              label="Subject UUID"
-              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
-              value={subjectQuery}
-              onChange={(event) => setSubjectQuery(event.currentTarget.value)}
+              label="Your Subject UUID"
+              placeholder="Resolved from your signed-in identity"
+              value={activeSubjectId}
+              readOnly
               leftSection={<IconSearch size={16} />}
               ff="monospace"
-              required
               w="100%"
             />
-            <Button type="submit" loading={loading}>Fetch drift memory</Button>
+            <Button type="submit" loading={loading} disabled={!activeSubjectId}>Refresh drift memory</Button>
           </Group>
           {error && <Alert color="red" icon={<IconAlertCircle size={16} />}>{error}</Alert>}
           {activeSubjectId && (

@@ -149,14 +149,14 @@ export default function SecurityAlertsPage() {
     setLoading(true);
     setError("");
     try {
-      if (!activeUserId) {
+      const activeToken = token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
+      if (!activeToken) {
         setAlerts([]);
         return;
       }
 
-      const activeToken = token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
-      const response = await fetch(`/api/alerts?userId=${encodeURIComponent(activeUserId)}`, {
-        headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : undefined,
+      const response = await fetch("/api/alerts", {
+        headers: { Authorization: `Bearer ${activeToken}` },
         cache: "no-store",
       });
       if (response.status === 401) {
@@ -182,7 +182,7 @@ export default function SecurityAlertsPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeUserId, token]);
+  }, [logout, router, token]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => void fetchAlerts(), 0);
@@ -319,7 +319,19 @@ export default function SecurityAlertsPage() {
   const markAsRead = async (id: string) => {
     setActionLoading(id);
     try {
-      const response = await fetch(`/api/alerts/${encodeURIComponent(id)}/read`, { method: "PATCH" });
+      const activeToken = token || localStorage.getItem("accessToken") || sessionStorage.getItem("accessToken");
+      if (!activeToken) {
+        throw new Error("Please sign in to update alerts.");
+      }
+      const response = await fetch(`/api/alerts/${encodeURIComponent(id)}/read`, {
+        method: "PATCH",
+        headers: { Authorization: `Bearer ${activeToken}` },
+      });
+      if (response.status === 401) {
+        logout();
+        router.replace("/login");
+        return;
+      }
       if (!response.ok) throw new Error("Unable to mark this alert as read.");
       setAlerts((current) => current.map((item) => item.id === id ? { ...item, isRead: true } : item));
     } catch (actionError) {

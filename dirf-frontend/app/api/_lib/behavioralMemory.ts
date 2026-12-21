@@ -1,7 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getBackendHeaders, getBackendUrl, readJsonResponse } from "./backend";
+import { getBackendUrl, readJsonResponse } from "./backend";
 
 export async function proxyBehavioralMemory(request: NextRequest, pathSubjectId?: string) {
+  const authorization = request.headers.get("authorization");
+  if (!authorization?.startsWith("Bearer ")) {
+    return NextResponse.json(
+      { error: "Sign in to view behavioral memory." },
+      { status: 401 },
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const subjectId = pathSubjectId || searchParams.get("subjectId");
 
@@ -24,7 +32,7 @@ export async function proxyBehavioralMemory(request: NextRequest, pathSubjectId?
   try {
     const response = await fetch(getBackendUrl(endpoint), {
       method: "GET",
-      headers: getBackendHeaders(),
+      headers: { Authorization: authorization },
       signal: AbortSignal.timeout(6000),
       cache: "no-store",
     });
